@@ -34,6 +34,7 @@
   const windowViewer = getContext(windowViewerContext);
   let viewer = $state.raw(null);
   const reference = {
+    zoomToWorld,
     get current() {
       return viewer;
     },

@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access -- The fullscreen API operates on document and DOM element identity. */
 import { createFullscreenHandle } from '@src/lib/fullscreen';
 import { fireEvent, screen } from '@testing-library/dom';
-import { render, markup } from '@tests/utils/test-utils';
+import { act, render, markup } from '@tests/utils/test-utils';
 import AppProviders from '@src/components/AppProviders.svelte';
 
 describe('viewer fullscreen', () => {
@@ -15,8 +15,77 @@ describe('viewer fullscreen', () => {
     handle = createFullscreenHandle(() => element);
   });
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     delete document.exitFullscreen;
     delete document.fullscreenElement;
+  });
+  it('requests only the conflicting keys for its own fullscreen session and releases them on exit', () => {
+    const keyboard = { lock: vi.fn().mockResolvedValue(), unlock: vi.fn() };
+    vi.stubGlobal('navigator', { keyboard });
+    const view = render(AppProviders);
+    document.fullscreenElement = element;
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(keyboard.lock).not.toHaveBeenCalled();
+    document.fullscreenElement = view.container.querySelector('.mirador-viewer-root');
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(keyboard.lock).toHaveBeenCalledExactlyOnceWith(['KeyN', 'KeyP', 'KeyW']);
+    document.fullscreenElement = null;
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(keyboard.unlock).toHaveBeenCalledOnce();
+  });
+
+  it('still handles delivered Control shortcuts when the browser declines keyboard lock', async () => {
+    const keyboard = { lock: vi.fn().mockRejectedValue(new Error('Not allowed')), unlock: vi.fn() };
+    vi.stubGlobal('navigator', { keyboard });
+    const setNextCanvas = vi.fn();
+    const view = render(AppProviders, { focusedWindowId: 'one', setNextCanvas });
+    document.fullscreenElement = view.container.querySelector('.mirador-viewer-root');
+    fireEvent(document, new Event('fullscreenchange'));
+    await Promise.resolve();
+    expect(fireEvent.keyDown(document, { key: 'n', ctrlKey: true })).toBe(false);
+    expect(setNextCanvas).toHaveBeenCalledOnce();
+    view.unmount();
+  });
+  it('shows the shortcut guide for seven seconds on each fullscreen entry and hides it immediately on exit', () => {
+    vi.useFakeTimers();
+    const setNextCanvas = vi.fn();
+    const setPreviousCanvas = vi.fn();
+    const view = render(AppProviders, { focusedWindowId: 'one', setNextCanvas, setPreviousCanvas });
+    const root = view.container.querySelector('.mirador-viewer-root');
+    const fullscreen = (target) => {
+      document.fullscreenElement = target;
+      fireEvent(document, new Event('fullscreenchange'));
+    };
+    const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    fullscreen(element);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    fullscreen(root);
+    expect(screen.getByRole('row', { name: 'Next item ↓ j Ctrl+n' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Previous item ↑ k Ctrl+p' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Zoom in Ctrl++' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Zoom out Ctrl+-' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: 'Fit to screen Ctrl+w' })).toBeInTheDocument();
+    advance(2000);
+    fullscreen(null);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    fullscreen(root);
+    advance(6999);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    advance(1);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(root).toHaveClass('fullscreen-enabled');
+
+    // On macOS, Control still navigates after the guide disappears. Command belongs to the browser.
+    expect(fireEvent.keyDown(root, { key: 'n', metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(root, { key: 'p', metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(root, { key: 'n', ctrlKey: true })).toBe(false);
+    expect(setNextCanvas).toHaveBeenCalledExactlyOnceWith('one');
+    expect(fireEvent.keyDown(root, { key: 'p', ctrlKey: true })).toBe(false);
+    expect(setPreviousCanvas).toHaveBeenCalledExactlyOnceWith('one');
   });
   it('starts inactive and requests fullscreen on its viewer', async () => {
     expect(handle.active).toBe(false);
@@ -40,18 +109,23 @@ describe('viewer fullscreen', () => {
   it('leaves typing, composition and unrelated shortcuts alone in the fullscreen viewer', () => {
     const move = vi.fn();
     const props = { focusedWindowId: 'one', setNextCanvas: move, setPreviousCanvas: move };
-    const view = render(AppProviders, { ...props, children: markup('<input aria-label="Search">') });
+    const view = render(AppProviders, {
+      ...props,
+      children: markup('<div><input aria-label="Search"><div role="menu"><button role="menuitem">Item</button></div></div>'),
+    });
     document.fullscreenElement = view.container.querySelector('.mirador-viewer-root');
     fireEvent(document, new Event('fullscreenchange'));
     const input = screen.getByRole('textbox');
     expect(fireEvent.keyDown(input, { key: 'j' })).toBe(true);
     expect(fireEvent.keyDown(input, { key: 'k' })).toBe(true);
     expect(fireEvent.keyDown(input, { key: 'n', ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByRole('menuitem'), { key: 'ArrowUp' })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'ArrowDown', ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(document, { key: 'j', isComposing: true })).toBe(true);
     expect(fireEvent.keyDown(document, { key: 'j', ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(document, { key: 'n' })).toBe(true);
     expect(fireEvent.keyDown(document, { key: 'n', ctrlKey: true, shiftKey: true })).toBe(true);
-    expect(fireEvent.keyDown(document, { key: 'p', metaKey: true })).toBe(true);
     expect(fireEvent.keyDown(document, { key: 'k', altKey: true })).toBe(true);
     expect(move).not.toHaveBeenCalled();
   });

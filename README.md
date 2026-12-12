@@ -4,12 +4,18 @@
 
 Kokudor is a Mirador-based viewer for IIIF images.
 
-## Fullscreen navigation
+## Fullscreen shortcuts
 
-Use the viewer’s **Full screen** button to enable these shortcuts in the focused window.
+Each time you enter **Full screen**, a shortcut guide appears in the upper-right corner for seven seconds. The shortcuts stay active in the focused window after the guide disappears.
 
-- Press `j` or `Ctrl+n` to go to the next page.
-- Press `k` or `Ctrl+p` to go to the previous page.
+- Press `↓`, `j`, or `Ctrl+n` to go to the next page.
+- Press `↑`, `k`, or `Ctrl+p` to go to the previous page.
+- Press `Ctrl++` or `Ctrl+=` to zoom in and `Ctrl+-` to zoom out.
+- Press `Ctrl+w` to fit the entire image in the viewer.
+
+On macOS, use Control (⌃) for navigation. Command (⌘) shortcuts stay available to the browser.
+
+Some browsers reserve `Ctrl+w` for closing the tab. Use the **Reset zoom** button in those browsers.
 
 Book view moves one spread at a time. Navigation pauses while you type in a field or compose text with an IME.
 

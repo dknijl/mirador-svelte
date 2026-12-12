@@ -1,9 +1,12 @@
 <script>
   import { onMount } from 'svelte';
-  import { createFullscreenHandle } from '../lib/fullscreen';
+  import { createFullscreenHandle, fullscreenShortcut } from '../lib/fullscreen';
+  import { OSDReferences } from '../plugins/OSDReferences';
+  import FullscreenShortcuts from './FullscreenShortcuts.svelte';
   let {
     theme,
     language,
+    t,
     children,
     disableDrop = false,
     class: className = '',
@@ -19,34 +22,48 @@
     fullscreen = handle.active;
     onChange?.(fullscreen, handle);
   });
+  $effect(() => {
+    if (!fullscreen || !navigator.keyboard?.lock) return;
+    const keyboard = navigator.keyboard;
+    keyboard.lock(['KeyN', 'KeyP', 'KeyW']).catch(() => {
+      // Embedded viewers and browsers without permission still use the keydown handler.
+    });
+    return () => keyboard.unlock();
+  });
   function fullscreenChanged() {
     if (fullscreen === handle.active) return;
     fullscreen = handle.active;
     onChange?.(fullscreen, handle);
   }
-  function navigateCanvas(event) {
-    if (!handle.active || event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey) return;
-    const key = event.key.toLowerCase();
-    const next = key === (event.ctrlKey ? 'n' : 'j');
-    const previous = key === (event.ctrlKey ? 'p' : 'k');
-    if (!next && !previous) return;
+  function zoomImage(action) {
+    const reference = OSDReferences.get(focusedWindowId);
+    const viewer = reference?.current;
+    if (!viewer?.viewport || !root.contains(viewer.element)) return;
+    if (action === 'fit') reference.zoomToWorld(false);
+    else viewer.viewport.zoomBy(action === 'zoomIn' ? 2 : 0.5).applyConstraints();
+  }
+  function handleShortcut(event) {
+    if (!handle.active) return;
+    const action = fullscreenShortcut(event);
+    if (!action) return;
 
     const editing = event.isComposing || event.target.closest?.('input, textarea, select, [contenteditable], [role="textbox"]');
     if (editing || !focusedWindowId || root.querySelector('dialog[open]')) {
-      // Suppress print and new window without consuming typed characters.
+      // Suppress browser commands (including closing the tab) even without an image.
       if (event.ctrlKey) event.preventDefault();
       return;
     }
 
     event.preventDefault();
     event.stopPropagation();
-    if (next) setNextCanvas(focusedWindowId);
-    else setPreviousCanvas(focusedWindowId);
+    if (action === 'next') setNextCanvas(focusedWindowId);
+    else if (action === 'previous') setPreviousCanvas(focusedWindowId);
+    else zoomImage(action);
   }
   const palette = $derived(theme?.palette ?? {});
 </script>
 
-<svelte:document onfullscreenchange={fullscreenChanged} onkeydowncapture={navigateCanvas} />
+<svelte:document onfullscreenchange={fullscreenChanged} onkeydowncapture={handleShortcut} />
 <div
   bind:this={root}
   class="mirador-viewer-root fullscreen {className}"
@@ -68,6 +85,9 @@
   style:font-family={theme?.typography?.fontFamily ?? 'Roboto, Arial, sans-serif'}
 >
   {@render children?.()}
+  {#if fullscreen}
+    <FullscreenShortcuts {t} />
+  {/if}
 </div>
 
 <style>

@@ -176,6 +176,7 @@
     "workspaceSelectionTitle": "Select a workspace type",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset zoom"
+    "zoomReset": "Reset zoom",
+    "zoomReset_fit": "Fit to screen"
   }
 }
