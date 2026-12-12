@@ -31,7 +31,7 @@ export default defineConfig({
         build: {
           lib: {
             entry: './src/index.js',
-            fileName: (format) => (format === 'es' ? 'mirador.es.js' : undefined),
+            fileName: (format) => (format === 'es' ? 'kokudor.es.js' : undefined),
             formats: ['es'],
             name: 'Kokudor',
           },

@@ -1,8 +1,8 @@
-# Kokudor
+# Kokudor — An IIIF Image Viewer Built with Svelte
 
 [日本語](README.ja.md)
 
-Kokudor is a Mirador-based viewer for IIIF images.
+Kokudor is a fork of [Mirador](https://github.com/ProjectMirador/mirador). See [COPYRIGHT](COPYRIGHT) for authorship and copyright details.
 
 ## Fullscreen shortcuts
 

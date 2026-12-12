@@ -1,8 +1,8 @@
-# Kokudor
+# Kokudor — Svelte で開発した IIIF 画像ビューア
 
 [English](README.md)
 
-Kokudor は、Mirador をベースにした IIIF 画像ビューアです。
+Kokudor は [Mirador](https://github.com/ProjectMirador/mirador) からフォークしたプロジェクトです。作者と著作権については [COPYRIGHT](COPYRIGHT) をご覧ください。
 
 ## 全画面のショートカット
 
