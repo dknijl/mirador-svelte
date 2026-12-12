@@ -102,7 +102,7 @@ export const workspaceReducer = (state = { ...settings.workspace, windowIds: [] 
     case ActionTypes.UPDATE_CONFIG:
       return { ...state, ...action.config.workspace };
     case ActionTypes.IMPORT_MIRADOR_STATE:
-      return action.state.workspace || {};
+      return { ...state, focusedWindowId: undefined, layout: undefined, ...action.state.workspace };
     case ActionTypes.TOGGLE_DRAGGING:
       return { ...state, draggingEnabled: !state.draggingEnabled };
     default:

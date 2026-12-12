@@ -1,10 +1,13 @@
-import { all, call, delay, put, race, select, takeEvery } from 'redux-saga/effects';
+import { all, call, cancelled, delay, put, race, select, take, takeEvery } from 'redux-saga/effects';
 import { Utils } from 'manifesto.js';
 import normalizeUrl from 'normalize-url';
+import { allowedResource, canAuthorize, requestOptions, validToken } from '../../lib/iiifSecurity';
 import ActionTypes from '../actions/action-types';
 import {
+  resetAuthenticationState,
   receiveManifest,
   receiveManifestFailure,
+  removeInfoResponse,
   receiveInfoResponse,
   receiveInfoResponseFailure,
   receiveDegradedInfoResponse,
@@ -13,7 +16,14 @@ import {
   receiveAnnotation,
   receiveAnnotationFailure,
 } from '../actions';
-import { getManifests, getRequestsConfig, getAccessTokens, selectInfoResponse, selectInfoResponses } from '../selectors';
+import {
+  getConfig,
+  getManifests,
+  getRequestsConfig,
+  getAccessTokens,
+  selectInfoResponse,
+  selectInfoResponses,
+} from '../selectors';
 
 /** Normalize a caught error (e.g. DOMException, TypeError) to a plain, serializable string. */
 function stringifyError(error) {
@@ -36,7 +46,8 @@ function fetchWrapper(url, options, { success, degraded, failure }) {
           // only surface the raw parse error when the response was otherwise ok,
           // where it points to an actual unexpected JSON body bug.
           if (!response.ok) {
-            return failure({ error: `${response.status} ${response.statusText}: ${url}`, response });
+            const location = url.split(/[?#]/, 1)[0];
+            return failure({ error: `${response.status} ${response.statusText}: ${location}`, response });
           }
           return failure({ error, response });
         }),
@@ -45,45 +56,57 @@ function fetchWrapper(url, options, { success, degraded, failure }) {
 }
 
 /** */
-function* fetchIiifResource(url, options, { success, degraded, failure }) {
-  const { preprocessors = [], postprocessors = [] } = yield select(getRequestsConfig);
+function* fetchIiifResource(url, options, { success, degraded, failure }, token) {
+  const requests = yield select(getRequestsConfig);
+  const { preprocessors = [], postprocessors = [] } = requests;
+  const controller = new AbortController();
 
   try {
-    const reqOptions = preprocessors.reduce((acc, f) => f(url, acc) || acc, options);
+    const processed = preprocessors.reduce((acc, f) => f(url, acc) || acc, options);
 
+    const reqOptions = requestOptions(url, processed, requests, token);
+    reqOptions.signal = reqOptions.signal ? AbortSignal.any([reqOptions.signal, controller.signal]) : controller.signal;
     let action = yield call(fetchWrapper, url, reqOptions, { degraded, failure, success });
     action = postprocessors.reduce((acc, f) => f(url, acc) || acc, action);
     return action;
   } catch (error) {
     return failure({ error });
+  } finally {
+    if (yield cancelled()) controller.abort();
   }
 }
 
 /** */
-function* fetchIiifResourceWithAuth(url, iiifResource, options, { degraded, failure, success }) {
-  const urlOptions = { ...options };
-  let tokenServiceId;
+function* fetchIiifResourceWithAuth(url, iiifResource, options, callbacks) {
+  const { degraded, failure, success, logout } = callbacks;
+  const token = iiifResource && (yield call(getAccessTokenService, iiifResource, url));
+  const tokenServiceId = token?.id;
+  const request = call(
+    fetchIiifResource,
+    url,
+    options,
+    {
+      failure: (arg) => arg,
+      success: (arg) => arg,
+    },
+    token?.json.accessToken,
+  );
 
-  // If we have a requested IIIF resource (say, the image description from the manifest)
-  // we can optimistically try an appropriate access token.
-  //
-  // TODO: there might be multiple applicable access token services
-  if (iiifResource) {
-    const tokenService = yield call(getAccessTokenService, iiifResource);
-    tokenServiceId = tokenService && tokenService.id;
-
-    if (tokenService && tokenService.json) {
-      urlOptions.headers = {
-        Authorization: `Bearer ${tokenService.json.accessToken}`,
-        ...options.headers,
-      };
-    }
+  const { result, loggedOut } = token
+    ? yield race({
+        result: request,
+        loggedOut: take(
+          (action) => action.type === ActionTypes.RESET_AUTHENTICATION_STATE && action.tokenServiceId === tokenServiceId,
+        ),
+      })
+    : { result: yield request };
+  if (loggedOut) {
+    yield put(logout());
+    return;
   }
-
-  const { error, json, response } = yield call(fetchIiifResource, url, urlOptions, {
-    failure: (arg) => arg,
-    success: (arg) => arg,
-  });
+  const { error, json, response } = result;
+  // A response for a prior session must not repopulate the viewer after logout.
+  if (token && (yield select(getAccessTokens))[tokenServiceId]?.json !== token.json) return;
 
   // Hard error either requesting the resource or deserializing the JSON.
   if (error) {
@@ -123,9 +146,9 @@ function* fetchIiifResourceWithAuth(url, iiifResource, options, { degraded, fail
   // Start attempting some IIIF Auth;
   // First, the IIIF resource we were given may not be authoritative; check if
   // it suggests a different access token service and re-enter the auth workflow
-  const authoritativeTokenService = yield call(getAccessTokenService, json);
+  const authoritativeTokenService = yield call(getAccessTokenService, json, url);
   if (authoritativeTokenService && authoritativeTokenService.id !== tokenServiceId) {
-    yield call(fetchIiifResourceWithAuth, url, json, options, { degraded, failure, success });
+    yield call(fetchIiifResourceWithAuth, url, json, options, callbacks);
     return;
   }
 
@@ -144,7 +167,7 @@ export function* fetchManifest({ manifestId }) {
 }
 
 /** @private */
-function* getAccessTokenService(resource) {
+function* getAccessTokenService(resource, url) {
   const manifestoCompatibleResource = resource && resource.__jsonld ? resource : { ...resource, options: {} };
   const services = Utils.getServices(manifestoCompatibleResource).filter((s) =>
     (s.getProfile() || '').match(/http:\/\/iiif.io\/api\/auth\//),
@@ -154,13 +177,20 @@ function* getAccessTokenService(resource) {
   const accessTokens = yield select(getAccessTokens);
   if (!accessTokens) return undefined;
 
+  const { auth } = yield select(getConfig);
   for (let i = 0; i < services.length; i += 1) {
     const authService = services[i];
     const accessTokenService =
       Utils.getService(authService, 'http://iiif.io/api/auth/1/token') ||
       Utils.getService(authService, 'http://iiif.io/api/auth/0/token');
     const token = accessTokenService && accessTokens[accessTokenService.id];
-    if (token && token.json) return token;
+    if (!token || token.id !== accessTokenService.id || token.authId !== authService.id) continue;
+    if (!validToken(token.json?.accessToken) || !canAuthorize(token.id, url, auth?.tokenServiceOrigins)) continue;
+    if (token.expiresAt && token.expiresAt <= Date.now()) {
+      yield put(resetAuthenticationState({ authServiceId: token.authId, tokenServiceId: token.id }));
+      continue;
+    }
+    return token;
   }
 
   return undefined;
@@ -170,10 +200,12 @@ function* getAccessTokenService(resource) {
 export function* fetchInfoResponse({ imageResource, infoId, windowId }) {
   let iiifResource = imageResource;
   if (!iiifResource) {
-    iiifResource = yield select(selectInfoResponse, { infoId });
+    const previous = yield select(selectInfoResponse, { infoId });
+    iiifResource = previous?.json || previous;
   }
 
   const callbacks = {
+    logout: () => removeInfoResponse(infoId),
     degraded: ({ json, response, tokenServiceId }) =>
       receiveDegradedInfoResponse(infoId, json, response.ok, tokenServiceId, windowId),
     failure: ({ error, json, response, tokenServiceId }) =>
@@ -207,11 +239,14 @@ export function* prefetchPublicInfoResponse(service) {
     const url = new URL(canonicalId);
     if (url.username || url.password || url.search || url.hash) return;
     url.pathname += '/info.json';
+    const { allowedOrigins } = yield select(getRequestsConfig);
+    if (!allowedResource(url.href, allowedOrigins)) return;
     const { response } = yield race({
       response: call(fetch, url.href, {
         cache: 'no-store',
         credentials: 'omit',
         priority: 'low',
+        referrerPolicy: 'no-referrer',
         redirect: 'error',
         signal: controller.signal,
       }),
@@ -248,8 +283,12 @@ export function* fetchSearchResponse({ windowId, companionWindowId, query, searc
     failure: ({ error, json, response }) => receiveSearchFailure(windowId, companionWindowId, searchId, stringifyError(error)),
     success: ({ json, response }) => receiveSearch(windowId, companionWindowId, searchId, json),
   };
-  const dispatch = yield call(fetchIiifResource, searchId, {}, callbacks);
-  yield put(dispatch);
+  const { dispatch } = yield race({
+    dispatch: call(fetchIiifResource, searchId, {}, callbacks),
+    closed: take((action) => action.type === ActionTypes.REMOVE_WINDOW && action.windowId === windowId),
+    replaced: take(ActionTypes.IMPORT_MIRADOR_STATE),
+  });
+  if (dispatch) yield put(dispatch);
 }
 
 /** @private */

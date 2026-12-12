@@ -13,11 +13,24 @@
 {:else if open}
   <dialog open aria-labelledby="workspace-export-title">
     <h2 id="workspace-export-title">{t('downloadExport')}</h2>
-    <details aria-label={t('viewWorkspaceConfiguration')} role="region">
-      <summary>{t('viewWorkspaceConfiguration')}</summary>
-      <pre>{exportedState}</pre>
-    </details>
-    <footer><button onclick={handleClose}>{t('cancel')}</button><button onclick={copyExport}>{t('copy')}</button></footer>
+    {#if exportableState === null}
+      <p role="alert">
+        {t('workspaceExportError', {
+          defaultValue:
+            'Cannot share this workspace. Use public, permanent URLs without query strings and limit the workspace to 50 windows.',
+        })}
+      </p>
+    {:else}
+      <details aria-label={t('viewWorkspaceConfiguration')} role="region">
+        <summary>{t('viewWorkspaceConfiguration')}</summary>
+        <pre>{exportedState}</pre>
+      </details>
+    {/if}
+    <footer>
+      <button onclick={handleClose}>{t('cancel')}</button><button disabled={exportableState === null} onclick={copyExport}>
+        {t('copy')}
+      </button>
+    </footer>
   </dialog>
 {/if}
 

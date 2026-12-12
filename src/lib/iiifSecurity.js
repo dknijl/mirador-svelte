@@ -1,0 +1,55 @@
+/** Authentication endpoints must be absolute, credential-free HTTPS URLs. */
+export function secureEndpoint(value) {
+  if (typeof value !== 'string' || !URL.canParse(value)) return undefined;
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.hash ? url : undefined;
+}
+
+export function approvedProvider(serviceId, mapping) {
+  const provider = secureEndpoint(serviceId);
+  if (!provider || mapping === undefined) return provider;
+  return Array.isArray(mapping?.[serviceId]) && mapping[serviceId].length ? provider : undefined;
+}
+
+export function canAuthorize(serviceId, resource, mapping) {
+  const provider = approvedProvider(serviceId, mapping);
+  const target = secureEndpoint(resource);
+  if (!provider || !target) return false;
+  return mapping === undefined ? provider.origin === target.origin : mapping[serviceId].includes(target.origin);
+}
+
+export function validToken(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(value);
+}
+
+export function allowedResource(value, origins) {
+  if (typeof value !== 'string' || !value) return false;
+  if (value.startsWith('data:image/')) return true;
+  if (!URL.canParse(value, document.baseURI)) return origins === undefined && /^[a-z0-9_./-]+$/i.test(value);
+  const target = new URL(value, document.baseURI);
+  if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) return false;
+  return origins === undefined || (Array.isArray(origins) && origins.includes(target.origin));
+}
+
+/** Apply host policy after preprocessors, keeping IIIF credentials out of the hooks. */
+export function requestOptions(url, options, requests, token) {
+  const target = new URL(url, document.baseURI);
+  if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
+    throw new Error('Invalid IIIF resource URL');
+  }
+  const { allowedOrigins, credentialOrigins } = requests;
+  if (!allowedResource(url, allowedOrigins)) {
+    throw new Error('IIIF resource origin is not allowed');
+  }
+  const trusted = target.protocol === 'https:' && Array.isArray(credentialOrigins) && credentialOrigins.includes(target.origin);
+  const headers = new Headers(options.headers);
+  const result = { ...options, headers, referrerPolicy: 'no-referrer' };
+  if (!trusted) {
+    headers.delete('Authorization');
+    headers.delete('Proxy-Authorization');
+    result.credentials = 'omit';
+  }
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (token || trusted || allowedOrigins !== undefined) result.redirect = 'error';
+  return result;
+}

@@ -49,3 +49,32 @@ Book view moves one spread at a time. Navigation pauses while you type in a fiel
    ```html
    <iframe src="/kokudor.html" title="Kokudor" width="100%" height="600"></iframe>
    ```
+
+## Security settings for embedded viewers
+
+Configure trust in the application that calls `Kokudor.viewer`. The following example permits a separate image server for one IIIF Auth token service. Replace the example URLs with your own. Origin entries include the scheme and any non-default port, with no path or trailing slash.
+
+```js
+Kokudor.viewer({
+  id: 'kokudor',
+  windows: [{ manifestId: 'https://collections.example.org/book/manifest' }],
+  auth: {
+    tokenServiceOrigins: {
+      'https://login.example.org/token': ['https://images.example.org'],
+    },
+  },
+  requests: {
+    allowedOrigins: ['https://collections.example.org', 'https://images.example.org'],
+    credentialOrigins: [],
+    allowInlineImages: false,
+  },
+  workspaceShareOrigins: ['https://collections.example.org'],
+});
+```
+
+- **IIIF Auth** requires HTTPS. Login and logout must share the token endpoint's origin. By default a token can authorize image metadata only on that origin. An explicit `tokenServiceOrigins` map replaces this default. Use the exact token service URL as the key. An empty map disables these providers. Token frames wait up to 60 seconds for one matching reply.
+- **JSON requests** omit browser credentials and remove Authorization headers by default. Set `credentialOrigins` only for HTTPS origins that need host-supplied credentials. Hooks must scope any custom secrets themselves. IIIF bearer tokens are added separately after the hooks run. Credentialed requests and requests with an explicit origin list reject redirects. Use final URLs.
+- **Public browsing** allows HTTP and HTTPS resources by default. `allowedOrigins` limits initial resource destinations, including images, media and autocomplete. Configuring this list also disables inline HTML images. Set `allowInlineImages: false` to suppress them in an open viewer. Browser-managed media, redirects, plugin traffic and tile requests also need a deployment Content Security Policy.
+- **Workspace sharing** copies a versioned view with window positions, canvas references and catalog URLs. The clipboard format omits session data, cached manifests, host configuration and plugin-specific settings. Review the preview before sharing. Only share public identifiers. Set `workspaceShareOrigins` to restrict manifest, canvas and catalog references. The viewer cannot infer whether a URL is private. It rejects links containing credentials, queries or fragments, and limits clipboard workspaces to 50 windows, 500 catalog entries and 1,000,000 characters. Compatible older layouts import with local policy intact. Use the workspace dialog for untrusted JSON. Raw Redux actions and plugins are trusted application code.
+
+For account portals, serve the viewer on a separate origin and restrict embedding with `frame-ancestors` on the viewer response. Netlify preview headers include a report-only policy. Test the intended parent, scripts, login, media and tile hosts in staging before enforcing a site-specific policy. Move the inline initialization above to an approved script when using a strict script policy. Review plugins as privileged dependencies. CI records the tested JavaScript bundle digests in the job summary for release comparison.

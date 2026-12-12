@@ -33,8 +33,9 @@ describe('Register event listener', () => {
       events[event] = undefined;
     });
     const props = { handleReceiveMessage: vi.fn() };
-    const view = render(IIIFIFrameCommunication, { ...props });
-    events.message();
+    const view = render(IIIFIFrameCommunication, { ...props, src: 'https://auth.example.org/token', title: 'Auth' });
+    const frame = screen.getByTitle('Auth');
+    events.message({ source: frame.contentWindow, origin: 'https://auth.example.org' });
 
     expect(props.handleReceiveMessage).toBeCalledTimes(1);
     expect(window.addEventListener).toBeCalledWith('message', expect.any(Function));

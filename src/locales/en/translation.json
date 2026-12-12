@@ -67,7 +67,7 @@
     "imageFailedToLoad": "Problem loading image. See console for details.",
     "import": "Import",
     "importWorkspace": "Import workspace",
-    "importWorkspaceHint": "Paste a Kokudor 4 configuration to be imported",
+    "importWorkspaceHint": "Paste workspace JSON. This keeps your local connection and authentication settings.",
     "item": "Item: {{label}}",
     "itemList": "Item list",
     "jsError": "Technical details",

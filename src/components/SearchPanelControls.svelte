@@ -1,6 +1,9 @@
 <script>
+  import { useResourcePolicy } from '../svelte/resourcePolicy';
+  import { requestOptions } from '../lib/iiifSecurity';
   import Connected from '../svelte/Connected.svelte';
   import SearchPanelNavigation from './SearchPanelNavigation.svelte';
+  const policy = useResourcePolicy();
   let {
     autocompleteService,
     companionWindowId,
@@ -31,7 +34,8 @@
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`${service}?${new URLSearchParams({ q: value })}`, { signal: controller.signal });
+        const url = `${service}?${new URLSearchParams({ q: value })}`;
+        const response = await fetch(url, requestOptions(url, { signal: controller.signal }, policy.requests()));
         if (!response.ok) return;
         const result = await response.json();
         if (!controller.signal.aborted)

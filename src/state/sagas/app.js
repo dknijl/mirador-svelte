@@ -1,4 +1,4 @@
-import { all, call, put, takeEvery } from 'redux-saga/effects';
+import { all, call, put, takeEvery, takeLatest } from 'redux-saga/effects';
 import { v4 as uuid } from 'uuid';
 import { fetchManifests } from './iiif';
 import { fetchWindowManifest } from './windows';
@@ -7,14 +7,16 @@ import ActionTypes from '../actions/action-types';
 
 /** */
 export function* importState(action) {
-  yield all([
+  const jobs = [
     ...Object.entries(action.state.windows || {}).map(([_, window]) =>
       call(fetchWindowManifest, { id: window.id, payload: window }),
     ),
     ...Object.entries(action.state.manifests || {})
       .filter(([_, manifest]) => !manifest.json)
       .map(([_, manifest]) => call(fetchManifests, manifest.id)),
-  ]);
+  ];
+  // Keep large imports from starting every manifest load at once.
+  for (let offset = 0; offset < jobs.length; offset += 6) yield all(jobs.slice(offset, offset + 6));
 }
 
 /** Add windows from the imported config */
@@ -53,7 +55,7 @@ export function* fetchCollectionManifests(action) {
 /** */
 export default function* appSaga() {
   yield all([
-    takeEvery(ActionTypes.IMPORT_MIRADOR_STATE, importState),
+    takeLatest(ActionTypes.IMPORT_MIRADOR_STATE, importState),
     takeEvery(ActionTypes.IMPORT_CONFIG, importConfig),
     takeEvery(ActionTypes.SHOW_COLLECTION_DIALOG, fetchCollectionManifests),
   ]);

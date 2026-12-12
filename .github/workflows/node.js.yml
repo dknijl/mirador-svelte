@@ -25,3 +25,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
       - run: npm test
+      - name: Record the tested bundle digests
+        run: |
+          echo "Revision $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum dist/kokudor.es.js dist/kokudor.min.js >> "$GITHUB_STEP_SUMMARY"

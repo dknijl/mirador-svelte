@@ -1,10 +1,12 @@
 <script>
+  import { approvedProvider, secureEndpoint } from '../lib/iiifSecurity';
   import AccessTokenSender from './AccessTokenSender.svelte';
   import NewBrowserWindow from './NewBrowserWindow.svelte';
   import WindowAuthenticationBar from './WindowAuthenticationBar.svelte';
 
   let {
     accessTokenServiceId,
+    tokenServiceOrigins,
     authServiceId,
     confirm,
     description,
@@ -28,6 +30,14 @@
     plugins = [],
   } = $props();
 
+  const provider = $derived(approvedProvider(accessTokenServiceId, tokenServiceOrigins));
+  const login = $derived.by(() => {
+    const endpoint = secureEndpoint(authServiceId);
+    if (!endpoint || endpoint.origin !== provider?.origin) return undefined;
+    endpoint.searchParams.set('origin', window.origin);
+    return endpoint.href;
+  });
+
   function onReceiveAccessTokenMessage(payload) {
     resolveAccessTokenRequest(authServiceId, accessTokenServiceId, payload);
   }
@@ -37,12 +47,13 @@
   }
 
   function performLogout() {
-    (openWindow || window.open.bind(window))(logoutServiceId, undefined, features);
+    const logout = secureEndpoint(logoutServiceId);
+    if (logout && logout.origin === provider?.origin) (openWindow || window.open.bind(window))(logout.href, '_blank', features);
     resetAuthenticationState({ authServiceId, tokenServiceId: accessTokenServiceId });
   }
 </script>
 
-{#if authServiceId}
+{#if login || (authServiceId && status === 'failed')}
   {#if status === null}
     {#if isInteractive}
       <WindowAuthenticationBar
@@ -72,8 +83,8 @@
       />
     {/if}
     <NewBrowserWindow
-      name="IiifLoginSender"
-      url={`${authServiceId}?origin=${window.origin}`}
+      name="_blank"
+      url={login}
       {features}
       onClose={() => resolveAuthenticationRequest(authServiceId, accessTokenServiceId)}
     />
@@ -91,7 +102,9 @@
         {t}
       />
     {/if}
-    <AccessTokenSender handleAccessTokenMessage={onReceiveAccessTokenMessage} url={accessTokenServiceId} />
+    {#key authServiceId}
+      <AccessTokenSender handleAccessTokenMessage={onReceiveAccessTokenMessage} url={accessTokenServiceId} />
+    {/key}
   {:else if status === 'failed'}
     <WindowAuthenticationBar
       header={failureHeader}

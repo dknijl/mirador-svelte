@@ -16,11 +16,17 @@
     ...rest
   } = $props();
 
+  let frame = $state();
+
   // Attaches the 'message' event listener to the window.
   $effect(() => {
-    const handler = handleReceiveMessage;
-
-    if (!handler) return undefined;
+    const receive = handleReceiveMessage;
+    if (!receive || !frame) return undefined;
+    const activeFrame = frame;
+    const origin = new URL(src).origin;
+    const handler = (event) => {
+      if (event.origin === origin && event.source && event.source === activeFrame.contentWindow) receive(event);
+    };
 
     window.addEventListener('message', handler);
 
@@ -30,4 +36,5 @@
 </script>
 
 <!-- iframe "title" attribute is passed in via props for accessibility -->
-<iframe {frameBorder} {height} {name} {scrolling} {src} {style} {width} {...rest}></iframe>
+<iframe bind:this={frame} referrerpolicy="no-referrer" {frameBorder} {height} {name} {scrolling} {src} {style} {width} {...rest}
+></iframe>

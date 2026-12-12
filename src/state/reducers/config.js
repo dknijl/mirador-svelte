@@ -14,22 +14,11 @@ export const configReducer = (state = initialState, action) => {
       return mergeConfig(state, action.config, { replaceArrays: true });
     case ActionTypes.SET_CONFIG:
       return action.config;
-    case ActionTypes.IMPORT_MIRADOR_STATE:
-      return {
-        ...(action.state.config || {}),
-        export: mergeConfig(state.export || {}, action.state.config?.export || {}, {
-          replaceArrays: true,
-        }),
-        requests: mergeConfig(state.requests || {}, action.state.config?.requests || {}, {
-          replaceArrays: true,
-        }),
-        theme: mergeConfig(state.theme || {}, action.state.config?.theme || {}, {
-          replaceArrays: true,
-        }),
-        themes: mergeConfig(state.themes || {}, action.state.config?.themes || {}, {
-          replaceArrays: true,
-        }),
-      };
+    // Shared layouts cannot replace host-owned policy, callbacks or extensions.
+    case ActionTypes.IMPORT_MIRADOR_STATE: {
+      const mode = action.state.config?.theme?.palette?.mode;
+      return ['light', 'dark'].includes(mode) ? mergeConfig(state, { theme: { palette: { mode } } }) : state;
+    }
     default:
       return state;
   }

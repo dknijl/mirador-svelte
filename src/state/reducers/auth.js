@@ -26,7 +26,7 @@ export const authReducer = (state = {}, action) => {
         },
       };
     case ActionTypes.RECEIVE_ACCESS_TOKEN:
-      if (!action.authId) return state;
+      if (!state[action.authId]) return state;
 
       return {
         ...state,

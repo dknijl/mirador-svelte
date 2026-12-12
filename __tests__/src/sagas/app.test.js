@@ -46,7 +46,7 @@ describe('app-level sagas', () => {
         },
       };
 
-      testSaga(importState, action).next().all([]);
+      testSaga(importState, action).next().isDone();
     });
   });
 

@@ -20,14 +20,16 @@ export function getConfig(state) {
  */
 export function getExportableState(state) {
   const exportConfig = getConfig(state).export;
+  const slice = miradorSlice(state);
 
   return Object.entries(exportConfig).reduce((acc, [stem, value]) => {
+    if (['auth', 'accessTokens', 'config'].includes(stem)) return acc;
     if (value === true) {
       // eslint-disable-next-line no-param-reassign
-      acc[stem] = state[stem];
-    } else if (value.filter) {
+      acc[stem] = slice[stem];
+    } else if (value?.filter) {
       // eslint-disable-next-line no-param-reassign
-      acc[stem] = Object.entries(state[stem])
+      acc[stem] = Object.entries(slice[stem] || {})
         .filter(value.filter)
         .reduce((stemAcc, [k, v]) => {
           // eslint-disable-next-line no-param-reassign

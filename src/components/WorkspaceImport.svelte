@@ -1,4 +1,5 @@
 <script>
+  import { maxWorkspaceLength } from '../lib/workspaceSharing';
   let { open = false, handleClose = () => {}, importConfig = () => {}, addError = () => {}, t = (key) => key } = $props();
   let configImportValue = $state('');
   let textarea = $state();
@@ -7,11 +8,14 @@
   });
   function importWorkspace() {
     try {
+      if (configImportValue.length > maxWorkspaceLength) throw new Error('Workspace too large');
       importConfig(JSON.parse(configImportValue));
       handleClose();
       configImportValue = '';
-    } catch (error) {
-      addError(error.toString());
+    } catch {
+      addError(
+        t('workspaceImportError', { defaultValue: 'Cannot import this workspace. Check its format, size and resource URLs.' }),
+      );
     }
   }
 </script>

@@ -1,6 +1,6 @@
 import { Utils } from 'manifesto.js';
 import * as actions from '../state/actions';
-import { getAuth, getAuthProfiles, selectCurrentAuthServices, getAccessTokens } from '../state/selectors';
+import { getAuth, getConfig, getAuthProfiles, selectCurrentAuthServices, getAccessTokens } from '../state/selectors';
 
 // eslint-disable-next-line complexity
 export const mapStateToProps = (state, { windowId }) => {
@@ -44,6 +44,7 @@ export const mapStateToProps = (state, { windowId }) => {
   const isInteractive = authProfiles.some((config) => config.profile === profile && !(config.external || config.kiosk));
 
   return {
+    tokenServiceOrigins: getConfig(state).auth?.tokenServiceOrigins,
     accessTokenServiceId: accessTokenService && accessTokenService.id,
     authServiceId: service && service.id,
     confirm: service && service.getConfirmLabel(),

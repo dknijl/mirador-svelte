@@ -367,6 +367,7 @@ export function* determineAndShowCollectionDialog(manifestId, windowId) {
 function* initializeWindow(action) {
   yield race({
     initialized: call(fetchWindowManifest, action),
+    closed: take((event) => event.type === ActionTypes.REMOVE_WINDOW && event.windowId === (action.id || action.window?.id)),
     replaced: take(ActionTypes.IMPORT_MIRADOR_STATE),
   });
 }

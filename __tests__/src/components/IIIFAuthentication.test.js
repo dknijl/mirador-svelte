@@ -1,6 +1,15 @@
 // Exercise iframe markup and messages without loading the remote auth page.
 // @vitest-environment jsdom
 import { screen, render, waitFor } from '@tests/utils/test-utils';
+import createStore from '@src/state/store';
+import {
+  addAuthenticationRequest,
+  resolveAuthenticationRequest,
+  resolveAccessTokenRequest,
+  requestInfoResponse,
+  resetAuthenticationState as logout,
+  updateConfig,
+} from '@src/state/actions';
 import userEvent from '@testing-library/user-event';
 import IIIFAuthentication from '@src/components/IIIFAuthentication.svelte';
 
@@ -9,13 +18,13 @@ import IIIFAuthentication from '@src/components/IIIFAuthentication.svelte';
  */
 function createWrapper(props) {
   return render(IIIFAuthentication, {
-    accessTokenServiceId: 'http://example.com/token',
-    authServiceId: 'http://example.com/auth',
+    accessTokenServiceId: 'https://example.com/token',
+    authServiceId: 'https://example.com/auth',
     failureDescription: '... and this is why.',
     failureHeader: 'Login failed',
     handleAuthInteraction: () => {},
     isInteractive: true,
-    logoutServiceId: 'http://example.com/logout',
+    logoutServiceId: 'https://example.com/logout',
     resetAuthenticationState: () => {},
     resolveAccessTokenRequest: () => {},
     resolveAuthenticationRequest: () => {},
@@ -41,7 +50,7 @@ describe('IIIFAuthentication', () => {
       const handleAuthInteraction = vi.fn();
       createWrapper({ handleAuthInteraction });
       await user.click(screen.getByRole('button', { name: 'Log in' }));
-      expect(handleAuthInteraction).toHaveBeenCalledWith('w', 'http://example.com/auth');
+      expect(handleAuthInteraction).toHaveBeenCalledWith('w', 'https://example.com/auth');
     });
     it('renders nothing for a non-interactive login', () => {
       createWrapper({ isInteractive: false });
@@ -58,7 +67,7 @@ describe('IIIFAuthentication', () => {
       expect(screen.getByText('Cancel')).toBeInTheDocument();
       expect(screen.getByText('... and this is why.')).toBeInTheDocument();
       await user.click(confirmBtn);
-      expect(handleAuthInteraction).toHaveBeenCalledWith('w', 'http://example.com/auth');
+      expect(handleAuthInteraction).toHaveBeenCalledWith('w', 'https://example.com/auth');
     });
   });
   describe('with a failed external authentication', () => {
@@ -84,8 +93,8 @@ describe('IIIFAuthentication', () => {
       createWrapper({ resolveAuthenticationRequest: resolveCookieMock, status: 'cookie' });
       expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
       expect(mockWindowOpen).toHaveBeenCalledWith(
-        `http://example.com/auth?origin=${window.origin}`,
-        'IiifLoginSender',
+        `https://example.com/auth?origin=${encodeURIComponent(window.origin)}`,
+        '_blank',
         'centerscreen',
       );
       mockWindow.closed = true;
@@ -95,16 +104,11 @@ describe('IIIFAuthentication', () => {
       const resolveTokenMock = vi.fn();
       createWrapper({ resolveAccessTokenRequest: resolveTokenMock, status: 'token' });
       expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          data: { messageId: 'http://example.com/token' },
-        }),
-      );
-      await waitFor(() =>
-        expect(resolveTokenMock).toHaveBeenCalledWith('http://example.com/auth', 'http://example.com/token', {
-          messageId: 'http://example.com/token',
-        }),
-      );
+      const frame = screen.getByTitle('AccessTokenSender');
+      const src = new URL(frame.src);
+      const data = { accessToken: 'fixture', messageId: src.searchParams.get('messageId') };
+      window.dispatchEvent(new MessageEvent('message', { data, origin: src.origin, source: frame.contentWindow }));
+      expect(resolveTokenMock).toHaveBeenCalledWith('https://example.com/auth', 'https://example.com/token', data);
     });
   });
   describe('when logged in', () => {
@@ -123,8 +127,8 @@ describe('IIIFAuthentication', () => {
       await user.click(confirmBtn);
       await waitFor(() =>
         expect(resetAuthenticationState).toHaveBeenCalledWith({
-          authServiceId: 'http://example.com/auth',
-          tokenServiceId: 'http://example.com/token',
+          authServiceId: 'https://example.com/auth',
+          tokenServiceId: 'https://example.com/token',
         }),
       );
     });
@@ -137,4 +141,56 @@ describe('IIIFAuthentication', () => {
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
   });
+});
+
+it('carries an iframe result through the store to the mapped image server and stops at logout', async () => {
+  const store = createStore();
+  const auth = 'https://example.com/auth';
+  const token = 'https://example.com/token';
+  const target = 'https://images.example.com';
+  const image = {
+    service: [
+      {
+        '@id': auth,
+        profile: 'http://iiif.io/api/auth/1/login',
+        service: [{ '@id': token, profile: 'http://iiif.io/api/auth/1/token' }],
+      },
+    ],
+  };
+  const tokenServiceOrigins = { [token]: [target] };
+  store.dispatch(updateConfig({ auth: { tokenServiceOrigins } }));
+  store.dispatch(addAuthenticationRequest('w', auth));
+  store.dispatch(resolveAuthenticationRequest(auth, token));
+  const view = createWrapper({
+    status: 'token',
+    tokenServiceOrigins,
+    resolveAccessTokenRequest: (...args) => store.dispatch(resolveAccessTokenRequest(...args)),
+  });
+  const frame = screen.getByTitle('AccessTokenSender');
+  const src = new URL(frame.src);
+  const data = { accessToken: 'test-only', expiresIn: 120, messageId: src.searchParams.get('messageId') };
+  window.dispatchEvent(new MessageEvent('message', { data, origin: src.origin, source: frame.contentWindow }));
+  expect(store.getState().accessTokens[token].expiresAt).toBeGreaterThan(Date.now());
+  view.unmount();
+
+  const requests = [];
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+    requests.push([new URL(url).origin, new Headers(options.headers).has('Authorization')]);
+    return Response.json({ id: url.replace('/info.json', '') });
+  });
+  try {
+    store.dispatch(requestInfoResponse(`${target}/one`, image, 'w'));
+    store.dispatch(requestInfoResponse('https://other.example.com/two', image, 'w'));
+    await waitFor(() => expect(store.getState().infoResponses[`${target}/one`]?.json).toBeDefined());
+    store.dispatch(logout({ authServiceId: auth, tokenServiceId: token }));
+    store.dispatch(requestInfoResponse(`${target}/three`, image, 'w'));
+    await waitFor(() => expect(store.getState().infoResponses[`${target}/three`]?.json).toBeDefined());
+    expect(requests).toEqual([
+      [target, true],
+      ['https://other.example.com', false],
+      [target, false],
+    ]);
+  } finally {
+    fetch.mockRestore();
+  }
 });

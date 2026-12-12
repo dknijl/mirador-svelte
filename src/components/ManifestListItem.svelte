@@ -1,8 +1,10 @@
 <script>
+  import { useResourcePolicy } from '../svelte/resourcePolicy';
   import { onMount, untrack } from 'svelte';
   import Connected from '../svelte/Connected.svelte';
   import ManifestListItemError from './ManifestListItemError.svelte';
 
+  const policy = useResourcePolicy();
   let {
     manifestId,
     provider = null,
@@ -66,7 +68,7 @@
       }}
     >
       <span class="manifest-title">
-        {#if thumbnail}<img class="thumbnail" src={thumbnail} alt="" />{:else}<span
+        {#if policy.allows(thumbnail)}<img class="thumbnail" referrerpolicy="no-referrer" src={thumbnail} alt="" />{:else}<span
             class="thumbnail-placeholder"
             aria-hidden="true"
           ></span>{/if}
@@ -76,7 +78,7 @@
         </span>
       </span>
       <span class="manifest-meta"><span>{provider}</span><span>{t('numItems', { count: size, number: size })}</span></span>
-      {#if manifestLogo}<img class="logo" src={manifestLogo} alt="" />{/if}
+      {#if policy.allows(manifestLogo)}<img class="logo" referrerpolicy="no-referrer" src={manifestLogo} alt="" />{/if}
     </button>
   {:else}
     <div class="manifest-item loading" aria-label={t('loading')} aria-busy="true">

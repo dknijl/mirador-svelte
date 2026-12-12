@@ -2,7 +2,7 @@
 // See https://github.com/capricorn86/happy-dom/issues/2182
 // @vitest-environment jsdom
 import { screen } from '@testing-library/dom';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 import SanitizedHtml from '@src/components/SanitizedHtml.svelte';
 
 describe('SanitizedHtml', () => {
@@ -43,4 +43,25 @@ describe('SanitizedHtml', () => {
   it('removes script tags', () => {
     expect(screen.queryByTestId('script')).not.toBeInTheDocument();
   });
+});
+
+it.each(['unknown', 'constructor', 'noHtml'])('uses text only for %s', (ruleSet) => {
+  const target = document.createElement('div');
+  const instance = mount(SanitizedHtml, {
+    target,
+    props: { htmlString: '<b>説明</b><img src="https://example.org/picture">', ruleSet },
+  });
+  flushSync();
+  expect(target).toHaveTextContent('説明');
+  expect(target.innerHTML).not.toMatch(/<(b|img)\b/);
+  unmount(instance);
+});
+
+it('preserves literal ampersands and decodes HTML entities without reinterpreting the text', () => {
+  const target = document.createElement('div');
+  const instance = mount(SanitizedHtml, { target, props: { htmlString: 'Arts & Crafts &amp; &lt;books&gt;', ruleSet: 'iiif' } });
+  flushSync();
+  expect(target).toHaveTextContent(/^Arts & Crafts & <books>$/);
+  expect(target.innerHTML).not.toContain('<books>');
+  unmount(instance);
 });

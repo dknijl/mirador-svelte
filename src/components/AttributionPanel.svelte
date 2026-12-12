@@ -1,10 +1,12 @@
 <script>
+  import { useResourcePolicy } from '../svelte/resourcePolicy';
   import Connected from '../svelte/Connected.svelte';
   import CompanionWindow from './CompanionWindow.svelte';
   import CompanionWindowSection from './CompanionWindowSection.svelte';
   import LabelValueMetadata from './LabelValueMetadata.svelte';
   import PluginTarget from '../extend/PluginTarget.svelte';
 
+  const policy = useResourcePolicy();
   let {
     manifestLogo = null,
     requiredStatement = null,
@@ -27,8 +29,8 @@
       </dl>
     {/if}
   </CompanionWindowSection>
-  {#if manifestLogo}
-    <CompanionWindowSection><img src={manifestLogo} alt="" /></CompanionWindowSection>
+  {#if policy.allows(manifestLogo)}
+    <CompanionWindowSection><img referrerpolicy="no-referrer" src={manifestLogo} alt="" /></CompanionWindowSection>
   {/if}
   <PluginTarget
     mode="add"

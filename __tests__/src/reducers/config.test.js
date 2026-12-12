@@ -74,7 +74,7 @@ describe('config reducer', () => {
       ).toEqual(configFixture);
     });
   });
-  it('should handle IMPORT_MIRADOR_STATE', () => {
+  it('keeps unrecognized workspace settings out of the host configuration', () => {
     expect(
       configReducer(
         {},
@@ -83,9 +83,9 @@ describe('config reducer', () => {
           type: ActionTypes.IMPORT_MIRADOR_STATE,
         },
       ),
-    ).toMatchObject({ new: 'stuff' });
+    ).toEqual({});
   });
-  it('handles pre-existing functions in IMPORT_MIRADOR_STATE by deep merging those stems', () => {
+  it('imports a legacy palette mode without replacing host settings', () => {
     const actual = configReducer(settings, {
       state: { config: { new: 'stuff', theme: { palette: { mode: 'dark' } } } },
       type: ActionTypes.IMPORT_MIRADOR_STATE,

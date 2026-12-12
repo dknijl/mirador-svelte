@@ -23,7 +23,7 @@ describe('IIIF sagas', () => {
   const manifestId = 'http://server/prefix/manifestId';
   const searchId = 'http://server/prefix/searchId';
   const annotationId = 'http://server/prefix/annotationId';
-  const infoId = 'http://server/prefix/infoId';
+  const infoId = 'https://authentication.example.org/prefix/infoId';
   const infoUrl = `${infoId}/info.json`;
 
   describe('fetchManifest', () => {
@@ -212,7 +212,11 @@ describe('IIIF sagas', () => {
           [
             select(getAccessTokens),
             {
-              'https://authentication.example.org/token': { id: 'x', json: { accessToken: '123' } },
+              'https://authentication.example.org/token': {
+                id: 'https://authentication.example.org/token',
+                authId: 'https://authentication.example.org/login',
+                json: { accessToken: '123' },
+              },
             },
           ],
         ])
@@ -220,7 +224,7 @@ describe('IIIF sagas', () => {
           infoId,
           infoJson: { id: infoId },
           ok: true,
-          tokenServiceId: 'x',
+          tokenServiceId: 'https://authentication.example.org/token',
           type: 'mirador/RECEIVE_INFO_RESPONSE',
         })
         .run();
@@ -277,7 +281,11 @@ describe('IIIF sagas', () => {
           [
             select(getAccessTokens),
             {
-              'https://authentication.example.org/token': { id: 'x', json: { accessToken: '123' } },
+              'https://authentication.example.org/token': {
+                id: 'https://authentication.example.org/token',
+                authId: 'https://authentication.example.org/login',
+                json: { accessToken: '123' },
+              },
             },
           ],
         ])
@@ -285,7 +293,7 @@ describe('IIIF sagas', () => {
           infoId,
           infoJson: { id: infoId },
           ok: true,
-          tokenServiceId: 'x',
+          tokenServiceId: 'https://authentication.example.org/token',
           type: 'mirador/RECEIVE_INFO_RESPONSE',
         })
         .run();
@@ -361,7 +369,11 @@ describe('IIIF sagas', () => {
           [
             select(getAccessTokens),
             {
-              'https://authentication.example.org/token': { id: 'x', json: { accessToken: '123' } },
+              'https://authentication.example.org/token': {
+                id: 'https://authentication.example.org/token',
+                authId: 'https://authentication.example.org/login',
+                json: { accessToken: '123' },
+              },
             },
           ],
         ])
@@ -369,7 +381,7 @@ describe('IIIF sagas', () => {
           infoId,
           infoJson: { id: infoId },
           ok: true,
-          tokenServiceId: 'x',
+          tokenServiceId: 'https://authentication.example.org/token',
           type: 'mirador/RECEIVE_INFO_RESPONSE',
         })
         .run();

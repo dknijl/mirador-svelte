@@ -61,6 +61,7 @@ export function receiveAccessToken(authId, serviceId, json) {
   return {
     authId,
     json,
+    ...(json.expiresIn ? { expiresAt: Date.now() + json.expiresIn * 1000 } : {}),
     serviceId,
     type: ActionTypes.RECEIVE_ACCESS_TOKEN,
   };

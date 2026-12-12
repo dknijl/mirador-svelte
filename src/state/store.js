@@ -23,8 +23,9 @@ function createStore(pluginReducers, pluginSagas = [], otherStoreOptions) {
   // create the saga middleware
   const sagaMiddleware = createSagaMiddleware();
 
-  // RTK's default middleware includes redux-thunk; devTools is on by default
+  // Host applications may opt in for development. Tokens and private collection URLs are in state.
   const store = configureStore({
+    devTools: false,
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({
         serializableCheck: {

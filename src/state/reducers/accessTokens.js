@@ -10,7 +10,7 @@ export function accessTokensReducer(state = {}, action) {
         [action.tokenServiceId]: {
           authId: action.id,
           id: action.tokenServiceId,
-          isFetching: true,
+          isFetching: action.ok !== false,
         },
       };
     case ActionTypes.REQUEST_ACCESS_TOKEN:
@@ -23,27 +23,22 @@ export function accessTokensReducer(state = {}, action) {
         },
       };
     case ActionTypes.RECEIVE_ACCESS_TOKEN:
-      return {
-        ...state,
-        [action.serviceId]: {
-          ...state[action.serviceId],
-          isFetching: false,
-          json: action.json,
-        },
-      };
     case ActionTypes.RECEIVE_ACCESS_TOKEN_FAILURE:
+      if (!state[action.serviceId]?.isFetching || state[action.serviceId].authId !== action.authId) return state;
       return {
         ...state,
         [action.serviceId]: {
           ...state[action.serviceId],
-          error: action.error,
           isFetching: false,
+          ...(action.type === ActionTypes.RECEIVE_ACCESS_TOKEN
+            ? { json: action.json, expiresAt: action.expiresAt }
+            : { error: action.error }),
         },
       };
     case ActionTypes.RESET_AUTHENTICATION_STATE:
       return omit(state, action.tokenServiceId);
     case ActionTypes.RECEIVE_INFO_RESPONSE:
-      if (!action.tokenServiceId) return state;
+      if (!state[action.tokenServiceId]?.json) return state;
       if (state[action.tokenServiceId].success) return state;
 
       return {

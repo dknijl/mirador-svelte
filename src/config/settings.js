@@ -216,6 +216,9 @@ export default {
     productionPrefix: 'mirador',
   },
   requests: {
+    // allowedOrigins: ['https://collections.example.org'], // Omit for open IIIF browsing.
+    // credentialOrigins: ['https://collections.example.org'], // HTTPS hosts allowed to receive credentials from hooks.
+    // allowInlineImages: false, // A configured allowedOrigins list also disables inline HTML images.
     prefetchNextImageInfo: false, // Opt in to warming public IIIF metadata for the next page.
     preprocessors: [
       // Functions that receive HTTP requests and manipulate them (e.g. to add headers)
@@ -336,11 +339,7 @@ export default {
   export: {
     catalog: true,
     companionWindows: true,
-    config: true,
     elasticLayout: true,
-    layers: true,
-    // filter out anything re-retrievable:
-    manifests: { filter: ([id, value]) => !id.startsWith('http') },
     viewers: true,
     windows: true,
     workspace: true,
@@ -356,6 +355,8 @@ export default {
     crossOrigin: 'anonymous',
   },
   auth: {
+    // Omit for same-origin HTTPS only. An explicit map replaces that default.
+    // tokenServiceOrigins: { 'https://login.example.org/token': ['https://images.example.org'] },
     serviceProfiles: [
       { profile: 'http://iiif.io/api/auth/1/external', external: true },
       { profile: 'http://iiif.io/api/auth/1/kiosk', kiosk: true },

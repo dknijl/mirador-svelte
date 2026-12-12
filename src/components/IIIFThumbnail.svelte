@@ -1,9 +1,11 @@
 <script>
+  import { useResourcePolicy } from '../svelte/resourcePolicy';
   import { getContext } from 'svelte';
   import { viewerContext } from '../svelte/viewerContext';
   import { getThumbnailFactory } from '../state/selectors/thumbnails';
   import { getLocale } from '../state/selectors';
 
+  const policy = useResourcePolicy();
   let {
     store,
     resource,
@@ -27,7 +29,8 @@
   let failedUrl = $state(null);
   const failed = $derived(Boolean(failedUrl && failedUrl === image?.url));
   const box = $derived(dimensions(image, maxWidth, maxHeight));
-  const source = $derived(failed ? fallbackImage || imagePlaceholder : (visible && image?.url) || imagePlaceholder);
+  const candidate = $derived(failed ? fallbackImage : visible && image?.url);
+  const source = $derived(policy.allows(candidate) ? candidate : imagePlaceholder);
   function dimensions(item, w, h) {
     if (!item?.height || !item.width)
       return { width: item?.height && !item.width ? undefined : w, height: item?.width && !item.height ? undefined : h };
@@ -65,6 +68,7 @@
 <div>
   <img
     {@attach observe}
+    referrerpolicy="no-referrer"
     src={source}
     alt={failed ? 'Thumbnail image unavailable' : ''}
     role={failed ? undefined : 'presentation'}
