@@ -4,6 +4,15 @@
 
 Kokudor is a Mirador-based viewer for IIIF images.
 
+## Fullscreen navigation
+
+Use the viewer’s **Full screen** button to enable these shortcuts in the focused window.
+
+- Press `j` or `Ctrl+n` to go to the next page.
+- Press `k` or `Ctrl+p` to go to the previous page.
+
+Book view moves one spread at a time. Navigation pauses while you type in a field or compose text with an IME.
+
 ## Embed in Svelte, Vue or React
 
 1. Build Kokudor from the root of this repository.

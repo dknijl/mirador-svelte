@@ -37,6 +37,24 @@ describe('viewer fullscreen', () => {
     await handle.exit();
     expect(document.exitFullscreen).toHaveBeenCalledOnce();
   });
+  it('leaves typing, composition and unrelated shortcuts alone in the fullscreen viewer', () => {
+    const move = vi.fn();
+    const props = { focusedWindowId: 'one', setNextCanvas: move, setPreviousCanvas: move };
+    const view = render(AppProviders, { ...props, children: markup('<input aria-label="Search">') });
+    document.fullscreenElement = view.container.querySelector('.mirador-viewer-root');
+    fireEvent(document, new Event('fullscreenchange'));
+    const input = screen.getByRole('textbox');
+    expect(fireEvent.keyDown(input, { key: 'j' })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: 'k' })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: 'n', ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(document, { key: 'j', isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'j', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'n' })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'n', ctrlKey: true, shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'p', metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'k', altKey: true })).toBe(true);
+    expect(move).not.toHaveBeenCalled();
+  });
   it('updates the fullscreen class on document changes', () => {
     const onChange = vi.fn();
     const view = render(AppProviders, { onChange, class: 'my-class', children: markup('<span>content</span>') });

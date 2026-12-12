@@ -1,7 +1,17 @@
 <script>
   import { onMount } from 'svelte';
   import { createFullscreenHandle } from '../lib/fullscreen';
-  let { theme, language, children, disableDrop = false, class: className = '', onChange } = $props();
+  let {
+    theme,
+    language,
+    children,
+    disableDrop = false,
+    class: className = '',
+    onChange,
+    focusedWindowId,
+    setNextCanvas,
+    setPreviousCanvas,
+  } = $props();
   let root;
   let fullscreen = $state(false);
   const handle = createFullscreenHandle(() => root);
@@ -14,10 +24,29 @@
     fullscreen = handle.active;
     onChange?.(fullscreen, handle);
   }
+  function navigateCanvas(event) {
+    if (!handle.active || event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    const next = key === (event.ctrlKey ? 'n' : 'j');
+    const previous = key === (event.ctrlKey ? 'p' : 'k');
+    if (!next && !previous) return;
+
+    const editing = event.isComposing || event.target.closest?.('input, textarea, select, [contenteditable], [role="textbox"]');
+    if (editing || !focusedWindowId || root.querySelector('dialog[open]')) {
+      // Suppress print and new window without consuming typed characters.
+      if (event.ctrlKey) event.preventDefault();
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (next) setNextCanvas(focusedWindowId);
+    else setPreviousCanvas(focusedWindowId);
+  }
   const palette = $derived(theme?.palette ?? {});
 </script>
 
-<svelte:document onfullscreenchange={fullscreenChanged} />
+<svelte:document onfullscreenchange={fullscreenChanged} onkeydowncapture={navigateCanvas} />
 <div
   bind:this={root}
   class="mirador-viewer-root fullscreen {className}"
