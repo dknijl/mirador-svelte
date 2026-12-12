@@ -43,18 +43,4 @@
     font-size: 0.9rem;
     margin: 0.5rem;
   }
-  button {
-    background: transparent;
-    border: 0;
-    color: inherit;
-    cursor: pointer;
-    font: inherit;
-    padding: 0.65rem;
-    text-align: start;
-  }
-  button:hover,
-  button:focus-visible,
-  button[aria-current='true'] {
-    background: color-mix(in srgb, CanvasText 10%, Canvas);
-  }
 </style>

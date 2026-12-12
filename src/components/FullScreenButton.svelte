@@ -40,10 +40,14 @@
     border: 0;
     background: transparent;
     color: inherit;
+    display: grid;
+    padding: 0;
+    place-items: center;
     width: 40px;
     height: 40px;
   }
   svg {
+    height: 22px;
     width: 22px;
     fill: none;
     stroke: currentColor;

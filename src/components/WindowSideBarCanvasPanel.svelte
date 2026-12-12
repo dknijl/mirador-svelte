@@ -99,7 +99,7 @@
     min-width: 32px;
   }
   .tabs button[aria-selected='true'] {
-    border-bottom: 2px solid currentcolor;
+    box-shadow: inset 0 -2px currentcolor;
   }
   .collection {
     align-items: center;

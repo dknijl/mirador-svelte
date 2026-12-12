@@ -71,4 +71,22 @@
   .menu > :global(*) {
     flex-shrink: 0;
   }
+  .menu > :global(button[role='menuitem']) {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    padding: 0.7rem;
+    text-align: start;
+  }
+  .menu > :global(button[role='menuitem']:hover),
+  .menu > :global(button[role='menuitem']:focus-visible),
+  .menu > :global(button[aria-current='true']) {
+    background: color-mix(in srgb, CanvasText 10%, Canvas);
+  }
+  .menu > :global(button:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
 </style>

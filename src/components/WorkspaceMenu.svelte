@@ -81,23 +81,6 @@
 {/if}
 
 <style>
-  button {
-    background: transparent;
-    border: 0;
-    color: inherit;
-    cursor: pointer;
-    font: inherit;
-    padding: 0.7rem;
-    text-align: start;
-  }
-  button:hover,
-  button:focus-visible {
-    background: color-mix(in srgb, CanvasText 10%, Canvas);
-  }
-  button:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
   .language-menu {
     background: Canvas;
     box-shadow: 0 4px 16px #0004;

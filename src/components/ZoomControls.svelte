@@ -45,12 +45,18 @@
 </script>
 
 <div class="mirador-zoom-controls">
-  <button type="button" aria-label={t('zoomIn')} disabled={maxZoom != null && currentZoom >= maxZoom} onclick={zoomIn}>+</button>
-  <button type="button" aria-label={t('zoomOut')} disabled={minZoom != null && currentZoom <= minZoom} onclick={zoomOut}>
-    −
+  <button type="button" aria-label={t('zoomIn')} disabled={maxZoom != null && currentZoom >= maxZoom} onclick={zoomIn}>
+    <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 10h12M10 4v12" /></svg>
   </button>
-  <button type="button" aria-label={t('zoomReset')} onclick={() => zoomToWorld(false)}>⌂</button>
-  <button type="button" aria-label={t('rotate')} onclick={rotate}>↻</button>
+  <button type="button" aria-label={t('zoomOut')} disabled={minZoom != null && currentZoom <= minZoom} onclick={zoomOut}>
+    <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 10h12" /></svg>
+  </button>
+  <button type="button" aria-label={t('zoomReset')} onclick={() => zoomToWorld(false)}>
+    <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 9 10 3l6 6v8H4Z" /></svg>
+  </button>
+  <button type="button" aria-label={t('rotate')} onclick={rotate}>
+    <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10a7 7 0 1 1-2.05-4.95L17 7m-4 0h4V3" /></svg>
+  </button>
 </div>
 
 <style>
@@ -65,9 +71,19 @@
     border-radius: 50%;
     color: inherit;
     cursor: pointer;
-    font: 24px/1 sans-serif;
+    display: grid;
     height: 38px;
+    padding: 0;
+    place-items: center;
     width: 38px;
+  }
+  svg {
+    fill: none;
+    height: 20px;
+    stroke: currentColor;
+    stroke-linejoin: round;
+    stroke-width: 2;
+    width: 20px;
   }
   button:hover:not(:disabled) {
     background: rgb(127 127 127 / 18%);

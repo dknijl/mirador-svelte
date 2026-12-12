@@ -74,7 +74,6 @@
     min-height: 32px;
     padding: 4px 8px;
     border: 0;
-    border-bottom: 2px solid transparent;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -86,7 +85,7 @@
     text-decoration: none;
   }
   button.active {
-    border-bottom-color: currentcolor;
+    box-shadow: inset 0 -2px currentcolor;
   }
   .badge {
     position: absolute;

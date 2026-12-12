@@ -34,7 +34,7 @@
     height: 36px;
     justify-content: center;
     min-width: 36px;
-    padding: 0 0.75rem;
+    padding: 0;
   }
   .add-button.extended {
     min-height: 48px;

@@ -112,6 +112,10 @@
   .mirador-viewer-root :global(button) {
     cursor: pointer;
   }
+  /* Embedding pages can reset the browser's default alignment for icon buttons. */
+  .mirador-viewer-root :global(button[aria-label]) {
+    text-align: center;
+  }
   .mirador-viewer-root :global(:focus-visible) {
     outline: 2px solid var(--mirador-primary);
     outline-offset: -2px;
