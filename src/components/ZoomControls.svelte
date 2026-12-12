@@ -1,4 +1,6 @@
 <script>
+  import { createSubscriber } from 'svelte/reactivity';
+
   let {
     windowId = '',
     updateViewport = () => {},
@@ -7,11 +9,29 @@
     osdViewer = undefined,
     t = (key) => key,
   } = $props();
-  const viewport = $derived(osdViewer?.current?.viewport);
-  const currentZoom = $derived(viewport?.zoomSpring?.target?.value ?? viewer?.zoom);
-  const minZoom = $derived(viewport?.getMinZoom?.());
-  const maxZoom = $derived(viewport?.getMaxZoom?.());
-  const currentRotation = $derived(viewport?.getRotation?.() ?? viewer?.rotation ?? 0);
+  const osd = $derived(osdViewer?.current);
+  const subscribe = $derived(viewportSubscriber(osd));
+
+  // OpenSeadragon changes the viewport in place, including when the image loads.
+  function viewportSubscriber(instance) {
+    if (!instance) return;
+    return createSubscriber((update) => {
+      const events = ['zoom', 'reset-size', 'after-resize', 'rotate'];
+      events.forEach((event) => instance.addHandler(event, update));
+      return () => events.forEach((event) => instance.removeHandler(event, update));
+    });
+  }
+
+  const { currentZoom, minZoom, maxZoom } = $derived.by(() => {
+    subscribe?.();
+    const viewport = osd?.viewport;
+    return {
+      currentZoom: viewport?.getZoom() ?? viewer?.zoom,
+      minZoom: viewport?.getMinZoom(),
+      maxZoom: viewport?.getMaxZoom(),
+    };
+  });
+
   function zoomIn() {
     updateViewport(windowId, { zoom: maxZoom == null ? currentZoom * 2 : Math.min(currentZoom * 2, maxZoom) });
   }
@@ -19,6 +39,7 @@
     updateViewport(windowId, { zoom: minZoom == null ? currentZoom / 2 : Math.max(currentZoom / 2, minZoom) });
   }
   function rotate() {
+    const currentRotation = osd?.viewport?.getRotation() ?? viewer?.rotation ?? 0;
     updateViewport(windowId, { rotation: (((currentRotation + 90) % 360) + 360) % 360 });
   }
 </script>

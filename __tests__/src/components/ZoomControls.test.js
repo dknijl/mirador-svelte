@@ -1,19 +1,19 @@
 import userEvent from '@testing-library/user-event';
 import { screen } from '@testing-library/dom';
+import OpenSeadragon from 'openseadragon';
+import { tick } from 'svelte';
 import { renderSvelte } from '@tests/utils/render-svelte';
 import ZoomControls from '@src/components/ZoomControls.svelte';
 
-function osdViewerWithZoom({ zoom, minZoom, maxZoom, rotation = 0 }) {
-  return {
-    current: {
-      viewport: {
-        getMaxZoom: () => maxZoom,
-        getMinZoom: () => minZoom,
-        getRotation: () => rotation,
-        zoomSpring: { target: { value: zoom } },
-      },
-    },
+function osdViewerWithZoom(state) {
+  const current = new OpenSeadragon.EventSource();
+  current.viewport = {
+    getMaxZoom: () => state.maxZoom,
+    getMinZoom: () => state.minZoom,
+    getRotation: () => state.rotation ?? 0,
+    getZoom: () => state.zoom,
   };
+  return { current };
 }
 
 function createWrapper(props = {}, osdViewer = { current: null }) {
@@ -65,6 +65,38 @@ describe('ZoomControls', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Zoom in' }));
     expect(updateViewport).toHaveBeenCalledWith('xyz', { zoom: 0.5 });
+  });
+
+  it('uses the loaded image limits and follows zoom changes on the same viewport', async () => {
+    const state = { zoom: 1, minZoom: 0.9, maxZoom: 1 };
+    const osd = osdViewerWithZoom(state);
+    const updateViewport = vi.fn();
+    createWrapper({ updateViewport, viewer }, osd);
+    const plus = screen.getByRole('button', { name: 'Zoom in' });
+    const minus = screen.getByRole('button', { name: 'Zoom out' });
+    expect(plus).toBeDisabled();
+
+    Object.assign(state, { zoom: 0.01, minZoom: 0.009, maxZoom: 0.04 });
+    osd.current.raiseEvent('reset-size');
+    await tick();
+    expect(plus).toBeEnabled();
+    await user.click(minus);
+    expect(updateViewport).toHaveBeenLastCalledWith('xyz', { zoom: 0.009 });
+
+    state.zoom = 0.009;
+    osd.current.raiseEvent('zoom');
+    await tick();
+    expect(minus).toBeDisabled();
+    await user.click(plus);
+    expect(updateViewport).toHaveBeenLastCalledWith('xyz', { zoom: 0.018 });
+
+    state.zoom = 0.04;
+    osd.current.raiseEvent('zoom');
+    await tick();
+    expect(plus).toBeDisabled();
+    expect(minus).toBeEnabled();
+    await user.click(minus);
+    expect(updateViewport).toHaveBeenLastCalledWith('xyz', { zoom: 0.02 });
   });
 
   it.each([
