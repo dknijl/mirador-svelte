@@ -217,7 +217,7 @@ export default {
   },
   requests: {
     // allowedOrigins: ['https://collections.example.org'], // Omit for open IIIF browsing.
-    // credentialOrigins: ['https://collections.example.org'], // HTTPS hosts allowed to receive credentials from hooks.
+    credentialOrigins: [], // Exact HTTPS origins allowed to receive cookies, custom headers and request bodies from hooks.
     // allowInlineImages: false, // A configured allowedOrigins list also disables inline HTML images.
     prefetchNextImageInfo: false, // Opt in to warming public IIIF metadata for the next page.
     preprocessors: [
@@ -355,7 +355,7 @@ export default {
     crossOrigin: 'anonymous',
   },
   auth: {
-    // Omit for same-origin HTTPS only. An explicit map replaces that default.
+    tokenServiceOrigins: {}, // Map each trusted token endpoint to its approved HTTPS image origins, even for same-origin use.
     // tokenServiceOrigins: { 'https://login.example.org/token': ['https://images.example.org'] },
     serviceProfiles: [
       { profile: 'http://iiif.io/api/auth/1/external', external: true },

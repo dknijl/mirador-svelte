@@ -1,8 +1,10 @@
+import createStore from '@src/state/store';
 import { runSaga, stdChannel } from 'redux-saga';
 import { fetchInfoResponse, fetchManifest } from '@src/state/sagas/iiif';
 import { accessTokensReducer } from '@src/state/reducers/accessTokens';
 import {
   resolveAuthenticationRequest,
+  updateConfig,
   receiveAccessToken,
   receiveInfoResponse,
   resetAuthenticationState,
@@ -38,7 +40,7 @@ async function load(origin, auth, requests, current = token) {
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
-  [issuer, undefined],
+  [issuer, { tokenServiceOrigins: { [tokenId]: [issuer] } }],
   [allowed, policy],
 ])('sends a bearer token only to its approved HTTPS audience %s', async (origin, auth) => {
   const result = await load(origin, auth, { preprocessors: [() => ({ headers: { 'X-Test': 'ok' }, redirect: 'follow' })] });
@@ -48,7 +50,11 @@ it.each([
 });
 
 it.each([
+  [issuer, undefined],
   [allowed, undefined],
+  [allowed, { tokenServiceOrigins: Object.create(policy.tokenServiceOrigins) }],
+  [allowed, { tokenServiceOrigins: { [tokenId]: ['*'] } }],
+  [allowed, { tokenServiceOrigins: { [tokenId]: [`${allowed}/`] } }],
   [issuer, policy],
   [`${allowed}:444`, policy],
   ['http://images.example.org', policy],
@@ -148,4 +154,66 @@ it('cancels only the matching in-flight authenticated load on logout and release
     task.cancel();
     await task.toPromise();
   }
+});
+
+it.each([[undefined], [[]], [[issuer]], [[`${allowed}:444`]], [['*']]])(
+  'keeps hook secrets off unapproved requests (%j)',
+  async (origins) => {
+    const { options, authorization } = await load(allowed, undefined, {
+      credentialOrigins: origins,
+      preprocessors: [
+        () => ({
+          credentials: 'include',
+          headers: { Authorization: 'fixture', 'X-Api-Key': 'fixture', Accept: 'application/json' },
+          method: 'POST',
+          body: 'fixture',
+        }),
+      ],
+    });
+    expect(options.credentials).toBe('omit');
+    expect(authorization).toBeNull();
+    expect(new Headers(options.headers).has('x-api-key')).toBe(false);
+    expect(new Headers(options.headers).get('accept')).toBe('application/json');
+    expect(options.body).toBeUndefined();
+    expect(options.method).not.toBe('POST');
+  },
+);
+
+it('keeps host credentials separate from a mapped IIIF bearer token', async () => {
+  const result = await load(allowed, policy, {
+    preprocessors: [() => ({ credentials: 'include', headers: { 'X-Api-Key': 'fixture' } })],
+  });
+  expect(result.authorization).toBe('Bearer fixture');
+  expect(result.options.credentials).toBe('omit');
+  expect(new Headers(result.options.headers).has('x-api-key')).toBe(false);
+});
+
+it('isolates two viewers and revokes an existing grant when the host clears its mapping', async () => {
+  const viewers = [createStore(), createStore()];
+  for (const viewer of viewers) {
+    viewer.dispatch(resolveAuthenticationRequest(authId, tokenId));
+    viewer.dispatch(receiveAccessToken(authId, tokenId, token.json));
+  }
+  const [first, second] = viewers;
+  first.dispatch(updateConfig({ auth: policy }));
+  const infoId = `${allowed}/book`;
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ id: infoId }));
+  const request = (viewer) => runSaga(viewer, fetchInfoResponse, { infoId, imageResource }).toPromise();
+  await Promise.all(viewers.map(request));
+  first.dispatch(updateConfig({ auth: { tokenServiceOrigins: {} } }));
+  await request(first);
+  expect(fetch.mock.calls.map(([, options]) => new Headers(options.headers).has('Authorization'))).toEqual([true, false, false]);
+  expect(second.getState().config.auth.tokenServiceOrigins).toEqual({});
+});
+
+it('discards a late image response after its audience is revoked', async () => {
+  const infoId = `${allowed}/book`;
+  const state = { accessTokens: { [tokenId]: token }, config: { auth: policy } };
+  const dispatch = vi.fn();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    state.config.auth = { tokenServiceOrigins: {} };
+    return Response.json({ id: infoId });
+  });
+  await runSaga({ dispatch, getState: () => state }, fetchInfoResponse, { imageResource, infoId }).toPromise();
+  expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'mirador/REMOVE_INFO_RESPONSE', infoId });
 });

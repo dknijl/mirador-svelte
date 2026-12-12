@@ -15,6 +15,11 @@ import { fetchInfoResponse } from '@src/state/sagas/iiif';
 import { getAccessTokens, getWindows, selectInfoResponses, getVisibleCanvases, getAuth, getConfig } from '@src/state/selectors';
 
 describe('IIIF Authentication sagas', () => {
+  const infoId = 'https://images.example.org/item';
+  const auth = {
+    ...settings.auth,
+    tokenServiceOrigins: { 'https://authentication.example.com/token': ['https://images.example.org'] },
+  };
   describe('refetchInfoResponsesOnLogout', () => {
     it('delays and then refetches info responses', () => {
       const tokenServiceId = 'whatever';
@@ -165,6 +170,27 @@ describe('IIIF Authentication sagas', () => {
     });
   });
   describe('doAuthWorkflow', () => {
+    it.each(['external', 'kiosk'])('does not start %s auth for an unmapped image server', (profile) => {
+      const infoJson = {
+        id: infoId,
+        service: [
+          {
+            '@id': `https://authentication.example.com/${profile}`,
+            profile: `http://iiif.io/api/auth/1/${profile}`,
+            service: [{ '@id': 'https://authentication.example.com/token', profile: 'http://iiif.io/api/auth/1/token' }],
+          },
+        ],
+      };
+      return expectSaga(doAuthWorkflow, { infoJson, windowId: 'w', infoId: 'https://other.example.org/item' })
+        .provide([
+          [select(getAuth), {}],
+          [select(getConfig), { auth }],
+        ])
+        .not.put.like({ type: ActionTypes.ADD_AUTHENTICATION_REQUEST })
+        .not.put.like({ type: ActionTypes.REQUEST_ACCESS_TOKEN })
+        .run();
+    });
+
     it('kicks off the first external auth from the info.json', () => {
       const infoJson = {
         service: [
@@ -182,10 +208,10 @@ describe('IIIF Authentication sagas', () => {
         ],
       };
       const windowId = 'window';
-      return expectSaga(doAuthWorkflow, { infoJson, windowId })
+      return expectSaga(doAuthWorkflow, { infoJson, windowId, infoId })
         .provide([
           [select(getAuth), {}],
-          [select(getConfig), { auth: settings.auth }],
+          [select(getConfig), { auth }],
         ])
         .put({
           id: 'https://authentication.example.com/external',
@@ -224,10 +250,10 @@ describe('IIIF Authentication sagas', () => {
         ],
       };
       const windowId = 'window';
-      return expectSaga(doAuthWorkflow, { infoJson, windowId })
+      return expectSaga(doAuthWorkflow, { infoJson, windowId, infoId })
         .provide([
           [select(getAuth), { 'https://authentication.example.com/external': { ok: false } }],
-          [select(getConfig), { auth: settings.auth }],
+          [select(getConfig), { auth }],
         ])
         .not.put.like({ type: ActionTypes.RESOLVE_AUTHENTICATION_REQUEST })
         .not.put.like({ type: ActionTypes.REQUEST_ACCESS_TOKEN })
@@ -251,10 +277,10 @@ describe('IIIF Authentication sagas', () => {
         ],
       };
       const windowId = 'window';
-      return expectSaga(doAuthWorkflow, { infoJson, windowId })
+      return expectSaga(doAuthWorkflow, { infoJson, windowId, infoId })
         .provide([
           [select(getAuth), {}],
-          [select(getConfig), { auth: settings.auth }],
+          [select(getConfig), { auth }],
         ])
         .not.put.like({ type: ActionTypes.RESOLVE_AUTHENTICATION_REQUEST })
         .not.put.like({ type: ActionTypes.REQUEST_ACCESS_TOKEN })
@@ -278,10 +304,10 @@ describe('IIIF Authentication sagas', () => {
         ],
       };
       const windowId = 'window';
-      return expectSaga(doAuthWorkflow, { infoJson, windowId })
+      return expectSaga(doAuthWorkflow, { infoJson, windowId, infoId })
         .provide([
           [select(getAuth), {}],
-          [select(getConfig), { auth: settings.auth }],
+          [select(getConfig), { auth }],
         ])
         .put({
           id: 'https://authentication.example.com/kiosk',
@@ -298,7 +324,7 @@ describe('IIIF Authentication sagas', () => {
       const infoJson = {};
       const windowId = 'window';
       const tokenServiceId = undefined;
-      return expectSaga(rerequestOnAccessTokenFailure, { infoJson, tokenServiceId, windowId })
+      return expectSaga(rerequestOnAccessTokenFailure, { infoJson, tokenServiceId, windowId, infoId })
         .provide([[select(getAccessTokens), {}]])
         .not.put.like({ type: ActionTypes.REQUEST_ACCESS_TOKEN })
         .run();
@@ -322,8 +348,29 @@ describe('IIIF Authentication sagas', () => {
       };
       const windowId = 'window';
       const tokenServiceId = 'https://authentication.example.com/token';
-      return expectSaga(rerequestOnAccessTokenFailure, { infoJson, tokenServiceId, windowId })
+      return expectSaga(rerequestOnAccessTokenFailure, { infoJson, tokenServiceId, windowId, infoId })
         .provide([[select(getAccessTokens), { [tokenServiceId]: { success: false } }]])
+        .not.put.like({ type: ActionTypes.REQUEST_ACCESS_TOKEN })
+        .run();
+    });
+
+    it('does not renew a previously successful token after its provider is removed', () => {
+      const tokenServiceId = 'https://authentication.example.com/token';
+      const authId = 'https://authentication.example.com/kiosk';
+      const infoJson = {
+        service: [
+          {
+            '@id': authId,
+            profile: 'http://iiif.io/api/auth/1/kiosk',
+            service: [{ '@id': tokenServiceId, profile: 'http://iiif.io/api/auth/1/token' }],
+          },
+        ],
+      };
+      return expectSaga(rerequestOnAccessTokenFailure, { infoId, infoJson, tokenServiceId })
+        .provide([
+          [select(getAccessTokens), { [tokenServiceId]: { success: true, authId } }],
+          [select(getConfig), { auth: settings.auth }],
+        ])
         .not.put.like({ type: ActionTypes.REQUEST_ACCESS_TOKEN })
         .run();
     });
@@ -346,8 +393,11 @@ describe('IIIF Authentication sagas', () => {
       };
       const windowId = 'window';
       const tokenServiceId = 'https://authentication.example.com/token';
-      return expectSaga(rerequestOnAccessTokenFailure, { infoJson, tokenServiceId, windowId })
-        .provide([[select(getAccessTokens), { [tokenServiceId]: { success: true } }]])
+      return expectSaga(rerequestOnAccessTokenFailure, { infoJson, tokenServiceId, windowId, infoId })
+        .provide([
+          [select(getConfig), { auth }],
+          [select(getAccessTokens), { [tokenServiceId]: { success: true, authId: 'https://authentication.example.com/kiosk' } }],
+        ])
         .put({
           authId: 'https://authentication.example.com/kiosk',
           serviceId: 'https://authentication.example.com/token',

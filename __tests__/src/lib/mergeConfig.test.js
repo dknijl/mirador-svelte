@@ -21,3 +21,17 @@ describe('viewer configuration merging', () => {
     expect(Object.prototype).not.toHaveProperty('inheritedSetting');
   });
 });
+
+it('replaces origin policies so a narrower configuration can revoke previous trust', () => {
+  const previous = {
+    auth: { tokenServiceOrigins: { 'https://login.example.org/token': ['https://images.example.org'] } },
+    requests: { credentialOrigins: ['https://images.example.org'], allowedOrigins: ['https://images.example.org'] },
+  };
+  const next = {
+    auth: { tokenServiceOrigins: {} },
+    requests: { credentialOrigins: [], allowedOrigins: ['https://new.example.org'] },
+  };
+  expect(mergeConfig(previous, next)).toEqual(next);
+  expect(mergeConfig(previous, next, { replaceArrays: true })).toEqual(next);
+  expect(mergeConfig(previous, { auth: { other: true } }).auth.tokenServiceOrigins).toEqual(previous.auth.tokenServiceOrigins);
+});

@@ -1,7 +1,8 @@
 import { all, call, cancelled, delay, put, race, select, take, takeEvery } from 'redux-saga/effects';
 import { Utils } from 'manifesto.js';
 import normalizeUrl from 'normalize-url';
-import { allowedResource, canAuthorize, requestOptions, validToken } from '../../lib/iiifSecurity';
+import { approvedTokenService } from '../../lib/iiif';
+import { allowedResource, requestOptions, validToken } from '../../lib/iiifSecurity';
 import ActionTypes from '../actions/action-types';
 import {
   resetAuthenticationState,
@@ -105,8 +106,14 @@ function* fetchIiifResourceWithAuth(url, iiifResource, options, callbacks) {
     return;
   }
   const { error, json, response } = result;
-  // A response for a prior session must not repopulate the viewer after logout.
-  if (token && (yield select(getAccessTokens))[tokenServiceId]?.json !== token.json) return;
+  // A session or its approved destinations can change while the request is in flight.
+  if (token) {
+    if ((yield select(getAccessTokens))[tokenServiceId]?.json !== token.json) return;
+    if ((yield call(getAccessTokenService, iiifResource, url))?.id !== tokenServiceId) {
+      yield put(logout());
+      return;
+    }
+  }
 
   // Hard error either requesting the resource or deserializing the JSON.
   if (error) {
@@ -177,15 +184,13 @@ function* getAccessTokenService(resource, url) {
   const accessTokens = yield select(getAccessTokens);
   if (!accessTokens) return undefined;
 
-  const { auth } = yield select(getConfig);
+  const config = yield select(getConfig);
   for (let i = 0; i < services.length; i += 1) {
     const authService = services[i];
-    const accessTokenService =
-      Utils.getService(authService, 'http://iiif.io/api/auth/1/token') ||
-      Utils.getService(authService, 'http://iiif.io/api/auth/0/token');
+    const accessTokenService = approvedTokenService(authService, url, config);
     const token = accessTokenService && accessTokens[accessTokenService.id];
     if (!token || token.id !== accessTokenService.id || token.authId !== authService.id) continue;
-    if (!validToken(token.json?.accessToken) || !canAuthorize(token.id, url, auth?.tokenServiceOrigins)) continue;
+    if (!validToken(token.json?.accessToken)) continue;
     if (token.expiresAt && token.expiresAt <= Date.now()) {
       yield put(resetAuthenticationState({ authServiceId: token.authId, tokenServiceId: token.id }));
       continue;

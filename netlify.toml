@@ -20,10 +20,11 @@
   to = "/demo/:page"
   status = 200
 
-# Preview defaults. An embedding site supplies its own approved parent origins.
+# Public demos use external HTTPS collections and same-origin frames. Vite bundles scripts locally.
+# Svelte injects component styles at runtime. Inline permission is limited to styles.
 [[headers]]
   for = "/*"
   [headers.values]
     Referrer-Policy = "no-referrer"
     X-Content-Type-Options = "nosniff"
-    Content-Security-Policy-Report-Only = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self'; connect-src 'self' https:; frame-src https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:"
+    Content-Security-Policy = "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'; frame-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:"

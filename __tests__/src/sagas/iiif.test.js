@@ -24,6 +24,7 @@ describe('IIIF sagas', () => {
   const searchId = 'http://server/prefix/searchId';
   const annotationId = 'http://server/prefix/annotationId';
   const infoId = 'https://authentication.example.org/prefix/infoId';
+  const auth = { tokenServiceOrigins: { 'https://authentication.example.org/token': ['https://authentication.example.org'] } };
   const infoUrl = `${infoId}/info.json`;
 
   describe('fetchManifest', () => {
@@ -84,11 +85,12 @@ describe('IIIF sagas', () => {
     });
 
     it('supports request configuration preprocessors', async () => {
+      const trustedManifest = 'https://collections.example.org/manifest';
       let capturedHeaders;
 
       server.use(
         http.get(
-          manifestId,
+          trustedManifest,
           ({ request }) => {
             capturedHeaders = request.headers;
             return HttpResponse.json({ data: 'manifest content' });
@@ -98,7 +100,7 @@ describe('IIIF sagas', () => {
       );
 
       const action = {
-        manifestId,
+        manifestId: trustedManifest,
       };
 
       await expectSaga(fetchManifest, action)
@@ -106,6 +108,7 @@ describe('IIIF sagas', () => {
           [
             select(getRequestsConfig),
             {
+              credentialOrigins: ['https://collections.example.org'],
               preprocessors: [
                 (url, options) => ({
                   ...options,
@@ -116,7 +119,7 @@ describe('IIIF sagas', () => {
           ],
         ])
         .put({
-          manifestId,
+          manifestId: trustedManifest,
           manifestJson: { data: 'manifest content' },
           type: 'mirador/RECEIVE_MANIFEST',
         })
@@ -209,6 +212,7 @@ describe('IIIF sagas', () => {
       return expectSaga(fetchInfoResponse, action)
         .provide([
           [select(selectInfoResponse, { infoId }), infoResponse],
+          [select(getConfig), { auth }],
           [
             select(getAccessTokens),
             {
@@ -278,6 +282,7 @@ describe('IIIF sagas', () => {
       return expectSaga(fetchInfoResponse, action)
         .provide([
           [select(selectInfoResponse, { infoId }), infoResponse],
+          [select(getConfig), { auth }],
           [
             select(getAccessTokens),
             {
@@ -366,6 +371,7 @@ describe('IIIF sagas', () => {
       return expectSaga(fetchInfoResponse, action)
         .provide([
           [select(selectInfoResponse, { infoId }), undefined],
+          [select(getConfig), { auth }],
           [
             select(getAccessTokens),
             {

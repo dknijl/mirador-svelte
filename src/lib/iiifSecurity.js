@@ -7,15 +7,21 @@ export function secureEndpoint(value) {
 
 export function approvedProvider(serviceId, mapping) {
   const provider = secureEndpoint(serviceId);
-  if (!provider || mapping === undefined) return provider;
-  return Array.isArray(mapping?.[serviceId]) && mapping[serviceId].length ? provider : undefined;
+  if (!provider || !mapping || !Object.hasOwn(mapping, serviceId)) return undefined;
+  const origins = mapping[serviceId];
+  if (!Array.isArray(origins) || !origins.length) return undefined;
+  return origins.every(
+    (origin) => typeof origin === 'string' && !origin.includes('*') && secureEndpoint(origin)?.origin === origin,
+  )
+    ? provider
+    : undefined;
 }
 
 export function canAuthorize(serviceId, resource, mapping) {
   const provider = approvedProvider(serviceId, mapping);
   const target = secureEndpoint(resource);
   if (!provider || !target) return false;
-  return mapping === undefined ? provider.origin === target.origin : mapping[serviceId].includes(target.origin);
+  return mapping[serviceId].includes(target.origin);
 }
 
 export function validToken(value) {
@@ -45,8 +51,12 @@ export function requestOptions(url, options, requests, token) {
   const headers = new Headers(options.headers);
   const result = { ...options, headers, referrerPolicy: 'no-referrer' };
   if (!trusted) {
-    headers.delete('Authorization');
-    headers.delete('Proxy-Authorization');
+    // Hooks can use arbitrary header names for secrets. Public IIIF reads need only negotiation headers.
+    for (const name of [...headers.keys()]) {
+      if (!['accept', 'accept-language'].includes(name.toLowerCase())) headers.delete(name);
+    }
+    delete result.body;
+    delete result.method;
     result.credentials = 'omit';
   }
   if (token) headers.set('Authorization', `Bearer ${token}`);

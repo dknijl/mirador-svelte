@@ -18,6 +18,7 @@ import IIIFAuthentication from '@src/components/IIIFAuthentication.svelte';
  */
 function createWrapper(props) {
   return render(IIIFAuthentication, {
+    tokenServiceOrigins: { 'https://example.com/token': ['https://example.com'] },
     accessTokenServiceId: 'https://example.com/token',
     authServiceId: 'https://example.com/auth',
     failureDescription: '... and this is why.',
@@ -194,3 +195,18 @@ it('carries an iframe result through the store to the mapped image server and st
     fetch.mockRestore();
   }
 });
+
+it.each([undefined, {}, { 'https://example.com/token': ['http://example.com'] }, { 'https://example.com/token': ['*'] }])(
+  'requires an approved token endpoint and HTTPS audience before opening login or a token frame (%j)',
+  (tokenServiceOrigins) => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      createWrapper({ tokenServiceOrigins, status: 'cookie' });
+      createWrapper({ tokenServiceOrigins, status: 'token' });
+      expect(open).not.toHaveBeenCalled();
+      expect(screen.queryByTitle('AccessTokenSender')).not.toBeInTheDocument();
+    } finally {
+      open.mockRestore();
+    }
+  },
+);

@@ -36,12 +36,16 @@ Book view moves one spread at a time. Navigation pauses while you type in a fiel
    <title>Kokudor</title>
    <div id="kokudor" style="position: absolute; inset: 0"></div>
    <script src="./kokudor.min.js"></script>
-   <script>
-     Kokudor.viewer({
-       id: 'kokudor',
-       windows: [{ manifestId: 'https://kokusho.nijl.ac.jp/biblio/200013800/manifest' }],
-     });
-   </script>
+   <script src="./viewer-init.js"></script>
+   ```
+
+   Save the initialization code as `viewer-init.js` in the same directory.
+
+   ```js
+   Kokudor.viewer({
+     id: 'kokudor',
+     windows: [{ manifestId: 'https://kokusho.nijl.ac.jp/biblio/200013800/manifest' }],
+   });
    ```
 
 3. Paste this iframe into your Svelte markup, Vue template or React JSX. Adjust `src` if your app is served under a subpath.
@@ -72,9 +76,19 @@ Kokudor.viewer({
 });
 ```
 
-- **IIIF Auth** requires HTTPS. Login and logout must share the token endpoint's origin. By default a token can authorize image metadata only on that origin. An explicit `tokenServiceOrigins` map replaces this default. Use the exact token service URL as the key. An empty map disables these providers. Token frames wait up to 60 seconds for one matching reply.
-- **JSON requests** omit browser credentials and remove Authorization headers by default. Set `credentialOrigins` only for HTTPS origins that need host-supplied credentials. Hooks must scope any custom secrets themselves. IIIF bearer tokens are added separately after the hooks run. Credentialed requests and requests with an explicit origin list reject redirects. Use final URLs.
+- **IIIF Auth is opt-in.** Map each exact HTTPS token endpoint to the HTTPS image origins it may authorize, including when the provider and image server share an origin. Missing or empty maps disable sign-in. An invalid origin disables the entry. Login and logout must share the token endpoint’s origin. Token frames wait up to 60 seconds for one matching reply. Supply the complete map on updates because it replaces previous grants.
+- **Host credentials are separate.** Only exact HTTPS origins in `requests.credentialOrigins` can receive browser credentials, custom headers or request bodies from hooks. Other JSON requests use GET and keep only `Accept` and `Accept-Language` from hook headers. Keep secrets out of these headers and URLs. IIIF bearer tokens are added separately after hooks. Use final URLs because credentialed requests and requests with an explicit origin list reject redirects.
 - **Public browsing** allows HTTP and HTTPS resources by default. `allowedOrigins` limits initial resource destinations, including images, media and autocomplete. Configuring this list also disables inline HTML images. Set `allowInlineImages: false` to suppress them in an open viewer. Browser-managed media, redirects, plugin traffic and tile requests also need a deployment Content Security Policy.
 - **Workspace sharing** copies a versioned view with window positions, canvas references and catalog URLs. The clipboard format omits session data, cached manifests, host configuration and plugin-specific settings. Review the preview before sharing. Only share public identifiers. Set `workspaceShareOrigins` to restrict manifest, canvas and catalog references. The viewer cannot infer whether a URL is private. It rejects links containing credentials, queries or fragments, and limits clipboard workspaces to 50 windows, 500 catalog entries and 1,000,000 characters. Compatible older layouts import with local policy intact. Use the workspace dialog for untrusted JSON. Raw Redux actions and plugins are trusted application code.
 
-For account portals, serve the viewer on a separate origin and restrict embedding with `frame-ancestors` on the viewer response. Netlify preview headers include a report-only policy. Test the intended parent, scripts, login, media and tile hosts in staging before enforcing a site-specific policy. Move the inline initialization above to an approved script when using a strict script policy. Review plugins as privileged dependencies. CI records the tested JavaScript bundle digests in the job summary for release comparison.
+### Enforce CSP on the viewer response
+
+The [Netlify policy](netlify.toml) enforces same-origin scripts, frames and embedding. It permits inline styles for Svelte and HTTPS resources for public browsing. The public demos do not grant any external authentication provider access. Applications that serve the bundle elsewhere must set their own response header.
+
+For a protected viewer hosted separately from its parent, adapt the following header to the example above. Replace the parent, token frame and resource origins with approved hosts. Include every required tile and media origin. Keep the initialization script local.
+
+```http
+Content-Security-Policy: default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors https://portal.example.org; frame-src https://login.example.org; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://collections.example.org https://images.example.org; img-src 'self' https://images.example.org data: blob:; media-src 'self' https://images.example.org blob:
+```
+
+In staging, check the actual response headers, sign-in, expiry, logout and two concurrent viewers. Review plugins as privileged dependencies. CI records the tested JavaScript bundle digests in the job summary for release comparison.

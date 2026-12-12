@@ -19,30 +19,27 @@ describe('getAccessTokens', () => {
 });
 
 describe('selectCurrentAuthServices', () => {
-  const resource = {
-    service: [
-      {
-        '@id': 'external',
-        profile: 'http://iiif.io/api/auth/1/external',
-      },
-      {
-        '@id': 'login',
-        profile: 'http://iiif.io/api/auth/1/login',
-      },
-    ],
+  const issuer = 'https://login.example.org';
+  const endpoint = `${issuer}/token`;
+  const config = {
+    auth: {
+      ...settings.auth,
+      tokenServiceOrigins: { [endpoint]: ['https://iiif.bodleian.ox.ac.uk', 'https://stacks.stanford.edu'] },
+    },
   };
-  const externalOnly = {
-    service: [
-      {
-        '@id': 'external',
-        profile: 'http://iiif.io/api/auth/1/external',
-      },
-    ],
-  };
+  function service(name, profile = name) {
+    return {
+      '@id': `${issuer}/${name}`,
+      profile: `http://iiif.io/api/auth/1/${profile}`,
+      service: [{ '@id': endpoint, profile: 'http://iiif.io/api/auth/1/token' }],
+    };
+  }
+  const resource = { service: [service('external'), service('login')] };
+  const externalOnly = { service: [service('external')] };
 
   const state = {
     auth: {},
-    config: { auth: settings.auth },
+    config,
     infoResponses: {
       'https://iiif.bodleian.ox.ac.uk/iiif/image/9cca8fdd-4a61-4429-8ac1-f648764b4d6d': {
         json: resource,
@@ -79,58 +76,48 @@ describe('selectCurrentAuthServices', () => {
   };
 
   it('returns undefined if there is no current canvas', () => {
-    expect(
-      selectCurrentAuthServices({ config: { auth: settings.auth }, manifests: {} }, { windowId: 'noCanvas' })[0],
-    ).toBeUndefined();
+    expect(selectCurrentAuthServices({ config, manifests: {} }, { windowId: 'noCanvas' })[0]).toBeUndefined();
+  });
+
+  it('skips unapproved services even when a response claims an approved image id', () => {
+    const restricted = { auth: { ...settings.auth, tokenServiceOrigins: { [endpoint]: ['https://other.example.org'] } } };
+    const imageId = Object.keys(state.infoResponses)[0];
+    const infoResponses = { [imageId]: { json: { ...resource, id: 'https://other.example.org/item' } } };
+    expect(selectCurrentAuthServices({ ...state, config: restricted, infoResponses }, { windowId: 'w' })).toEqual([]);
   });
 
   it('returns the next auth service to try', () => {
-    expect(selectCurrentAuthServices(state, { windowId: 'w' })[0].id).toEqual('external');
+    expect(selectCurrentAuthServices(state, { windowId: 'w' })[0].id).toEqual(`${issuer}/external`);
   });
 
   it('returns the service if the next auth service is interactive', () => {
-    const auth = { external: { isFetching: false, ok: false } };
-    expect(selectCurrentAuthServices({ ...state, auth }, { windowId: 'w' })[0].id).toEqual('login');
+    const auth = { [`${issuer}/external`]: { isFetching: false, ok: false } };
+    expect(selectCurrentAuthServices({ ...state, auth }, { windowId: 'w' })[0].id).toEqual(`${issuer}/login`);
   });
 
   it('returns the last attempted auth service if all of them have been tried', () => {
     const auth = {
-      external: { isFetching: false, ok: false },
-      login: { isFetching: false, ok: false },
+      [`${issuer}/external`]: { isFetching: false, ok: false },
+      [`${issuer}/login`]: { isFetching: false, ok: false },
     };
-    expect(selectCurrentAuthServices({ ...state, auth }, { windowId: 'w' })[0].id).toEqual('login');
-    expect(selectCurrentAuthServices({ ...state, auth }, { windowId: 'x' })[0].id).toEqual('external');
+    expect(selectCurrentAuthServices({ ...state, auth }, { windowId: 'w' })[0].id).toEqual(`${issuer}/login`);
+    expect(selectCurrentAuthServices({ ...state, auth }, { windowId: 'x' })[0].id).toEqual(`${issuer}/external`);
     expect(selectCurrentAuthServices({ ...state, auth }, { windowId: 'y' })[0]).toBeUndefined();
   });
 
   describe('proscribed order', () => {
     let auth = {};
     const orderedState = {
-      config: { auth: settings.auth },
+      config,
       infoResponses: {
         'https://iiif.bodleian.ox.ac.uk/iiif/image/9cca8fdd-4a61-4429-8ac1-f648764b4d6d': {
           json: {
             service: [
-              {
-                '@id': 'external',
-                profile: 'http://iiif.io/api/auth/1/external',
-              },
-              {
-                '@id': 'kiosk',
-                profile: 'http://iiif.io/api/auth/1/kiosk',
-              },
-              {
-                '@id': 'clickthrough',
-                profile: 'http://iiif.io/api/auth/1/clickthrough',
-              },
-              {
-                '@id': 'login',
-                profile: 'http://iiif.io/api/auth/1/login',
-              },
-              {
-                '@id': 'login2',
-                profile: 'http://iiif.io/api/auth/1/login',
-              },
+              service('external'),
+              service('kiosk'),
+              service('clickthrough'),
+              service('login'),
+              service('login2', 'login'),
             ],
           },
         },
@@ -150,39 +137,39 @@ describe('selectCurrentAuthServices', () => {
 
     it('returns external first', () => {
       auth = {};
-      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual('external');
+      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual(`${issuer}/external`);
     });
 
     it('returns kiosk next', () => {
-      auth = { external: { isFetching: false, ok: false } };
-      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual('kiosk');
+      auth = { [`${issuer}/external`]: { isFetching: false, ok: false } };
+      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual(`${issuer}/kiosk`);
     });
 
     it('returns clickthrough next', () => {
       auth = {
-        external: { isFetching: false, ok: false },
-        kiosk: { isFetching: false, ok: false },
+        [`${issuer}/external`]: { isFetching: false, ok: false },
+        [`${issuer}/kiosk`]: { isFetching: false, ok: false },
       };
-      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual('clickthrough');
+      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual(`${issuer}/clickthrough`);
     });
 
     it('returns logins last', () => {
       auth = {
-        clickthrough: { isFetching: false, ok: false },
-        external: { isFetching: false, ok: false },
-        kiosk: { isFetching: false, ok: false },
+        [`${issuer}/clickthrough`]: { isFetching: false, ok: false },
+        [`${issuer}/external`]: { isFetching: false, ok: false },
+        [`${issuer}/kiosk`]: { isFetching: false, ok: false },
       };
-      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual('login');
+      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual(`${issuer}/login`);
     });
 
     it('returns services within a given type using the order from the manifest', () => {
       auth = {
-        clickthrough: { isFetching: false, ok: false },
-        external: { isFetching: false, ok: false },
-        kiosk: { isFetching: false, ok: false },
-        login: { isFetching: false, ok: false },
+        [`${issuer}/clickthrough`]: { isFetching: false, ok: false },
+        [`${issuer}/external`]: { isFetching: false, ok: false },
+        [`${issuer}/kiosk`]: { isFetching: false, ok: false },
+        [`${issuer}/login`]: { isFetching: false, ok: false },
       };
-      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual('login2');
+      expect(selectCurrentAuthServices({ ...orderedState, auth }, { windowId: 'w' })[0].id).toEqual(`${issuer}/login2`);
     });
   });
 });

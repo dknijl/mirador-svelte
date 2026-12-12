@@ -4,7 +4,7 @@ import { miradorSlice, EMPTY_ARRAY, EMPTY_OBJECT } from './utils';
 import { getConfig } from './config';
 import { getVisibleCanvases, selectInfoResponses } from './canvases';
 import { getMiradorCanvasWrapper } from './wrappers';
-import { getIiifResourceImageService } from '../../lib/iiif';
+import { approvedTokenService, getIiifResourceImageService } from '../../lib/iiif';
 
 /**
  * Returns the authentification profile from the configuration
@@ -37,14 +37,15 @@ export const selectCurrentAuthServices = createSelector(
   [
     getVisibleCanvases,
     selectInfoResponses,
-    getAuthProfiles,
+    getConfig,
     getAuth,
     getMiradorCanvasWrapper,
     (state, { iiifResources }) => iiifResources,
   ],
   // eslint-disable-next-line max-params
-  (canvases, infoResponses = {}, serviceProfiles, auth, getMiradorCanvas, iiifResources) => {
-    let currentAuthResources = iiifResources;
+  (canvases, infoResponses = {}, config, auth, getMiradorCanvas, iiifResources) => {
+    const serviceProfiles = config.auth?.serviceProfiles || [];
+    let currentAuthResources = iiifResources?.map((resource) => ({ resource, imageId: resource.id || resource['@id'] }));
 
     if (!currentAuthResources && canvases) {
       currentAuthResources = canvases.flatMap((c) => {
@@ -54,12 +55,9 @@ export const selectCurrentAuthServices = createSelector(
         return images.map((i) => {
           const iiifImageService = getIiifResourceImageService(i);
 
-          const infoResponse = infoResponses[iiifImageService.id];
-          if (infoResponse && infoResponse.json) {
-            return { ...infoResponse.json, options: {} };
-          }
-
-          return iiifImageService;
+          const imageId = iiifImageService.id;
+          const json = infoResponses[imageId]?.json;
+          return { imageId, resource: json ? { ...json, options: {} } : iiifImageService };
         });
       });
     }
@@ -67,7 +65,7 @@ export const selectCurrentAuthServices = createSelector(
     if (!currentAuthResources) return EMPTY_ARRAY;
     if (currentAuthResources.length === 0) return EMPTY_ARRAY;
 
-    const currentAuthServices = currentAuthResources.map((resource) => {
+    const currentAuthServices = currentAuthResources.map(({ resource, imageId }) => {
       let lastAttemptedService;
       const services = Utils.getServices(resource);
 
@@ -75,6 +73,7 @@ export const selectCurrentAuthServices = createSelector(
         const profiledAuthServices = services.filter((p) => authProfile.profile === p.getProfile());
 
         for (const service of profiledAuthServices) {
+          if (!approvedTokenService(service, imageId, config)) continue;
           lastAttemptedService = service;
 
           if (!auth[service.id] || auth[service.id].isFetching || auth[service.id].ok) {

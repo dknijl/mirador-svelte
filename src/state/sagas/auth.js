@@ -1,5 +1,6 @@
 import { all, call, put, select, takeEvery, delay } from 'redux-saga/effects';
 import { Utils } from 'manifesto.js';
+import { approvedTokenService } from '../../lib/iiif';
 import ActionTypes from '../actions/action-types';
 import { addAuthenticationRequest, resolveAuthenticationRequest, requestAccessToken, resetAuthenticationState } from '../actions';
 import {
@@ -60,56 +61,41 @@ export function* refetchInfoResponses({ serviceId }) {
 }
 
 /** try to start any non-interactive auth flows */
-export function* doAuthWorkflow({ infoJson, windowId }) {
+export function* doAuthWorkflow({ infoId, infoJson, windowId }) {
   const auths = yield select(getAuth);
-  const { auth: { serviceProfiles = [] } = {} } = yield select(getConfig);
+  const config = yield select(getConfig);
+  const serviceProfiles = config.auth?.serviceProfiles || [];
   const nonInteractiveAuthFlowProfiles = serviceProfiles.filter((p) => p.external || p.kiosk);
 
-  // try to get an untried, non-interactive auth service
-  const authService = Utils.getServices(infoJson)
-    .filter((s) => !auths[s.id])
-    .find((e) => nonInteractiveAuthFlowProfiles.some((p) => p.profile === e.getProfile()));
-  if (!authService) return;
+  for (const service of Utils.getServices(infoJson)) {
+    if (auths[service.id]) continue;
+    const profile = nonInteractiveAuthFlowProfiles.find((p) => p.profile === service.getProfile());
+    if (!profile) continue;
+    const token = approvedTokenService(service, infoId, config);
+    if (!token) continue;
 
-  const profileConfig = nonInteractiveAuthFlowProfiles.find((p) => p.profile === authService.getProfile());
-
-  if (profileConfig.kiosk) {
-    // start the auth
-    yield put(addAuthenticationRequest(windowId, authService.id, authService.getProfile()));
-  } else if (profileConfig.external) {
-    const tokenService =
-      Utils.getService(authService, 'http://iiif.io/api/auth/1/token') ||
-      Utils.getService(authService, 'http://iiif.io/api/auth/0/token');
-
-    if (!tokenService) return;
-    // start the auth
-    yield put(addAuthenticationRequest(windowId, authService.id, authService.getProfile()));
-    // resolve the auth
-    yield put(resolveAuthenticationRequest(authService.id, tokenService.id, { ok: true }));
-    // start access tokens
-    yield put(requestAccessToken(tokenService.id, authService.id));
+    yield put(addAuthenticationRequest(windowId, service.id, service.getProfile()));
+    if (profile.external && !profile.kiosk) {
+      yield put(resolveAuthenticationRequest(service.id, token.id, { ok: true }));
+      yield put(requestAccessToken(token.id, service.id));
+    }
+    return;
   }
 }
 
 /** */
-export function* rerequestOnAccessTokenFailure({ infoJson, windowId, tokenServiceId }) {
+export function* rerequestOnAccessTokenFailure({ infoId, infoJson, tokenServiceId }) {
   if (!tokenServiceId) return;
 
-  // make sure we have an auth service to try
-  const authService = Utils.getServices(infoJson).find((service) => {
-    const tokenService =
-      Utils.getService(service, 'http://iiif.io/api/auth/1/token') ||
-      Utils.getService(service, 'http://iiif.io/api/auth/0/token');
-
-    return tokenService && tokenService.id === tokenServiceId;
-  });
-
-  if (!authService) return;
-
-  // make sure the token ever worked (and might have expired or needs to be re-upped)
   const accessTokenServices = yield select(getAccessTokens);
   const service = accessTokenServices[tokenServiceId];
-  if (!(service && service.success)) return;
+  if (!service?.success) return;
+
+  const config = yield select(getConfig);
+  const authService = Utils.getServices(infoJson).find(
+    (candidate) => candidate.id === service.authId && approvedTokenService(candidate, infoId, config)?.id === tokenServiceId,
+  );
+  if (!authService) return;
 
   yield put(requestAccessToken(tokenServiceId, authService.id));
 }
