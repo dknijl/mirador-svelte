@@ -15,7 +15,7 @@ Each time you enter **Full screen**, a shortcut guide appears in the upper-right
 
 On macOS, use Control (⌃) for navigation. Command (⌘) shortcuts stay available to the browser.
 
-Some browsers reserve `Ctrl+w` for closing the tab. Use the **Reset zoom** button in those browsers.
+On Windows, the viewer's **Full screen** button requests keyboard control from the browser. If the browser keeps these shortcuts, `Ctrl+n` may open a window, `Ctrl+p` may open the print dialog, and `Ctrl+w` may close the tab. In that case, use `↓` and `↑` to turn pages and **Reset zoom** to fit the image.
 
 Book view moves one spread at a time. Navigation pauses while you type in a field or compose text with an IME.
 

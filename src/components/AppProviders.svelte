@@ -47,8 +47,11 @@
     const action = fullscreenShortcut(event);
     if (!action) return;
 
-    const editing = event.isComposing || event.target.closest?.('input, textarea, select, [contenteditable], [role="textbox"]');
-    if (editing || !focusedWindowId || root.querySelector('dialog[open]')) {
+    const editing =
+      event.isComposing ||
+      event.key === 'Process' ||
+      event.target.closest?.('input, textarea, select, [contenteditable], [role="textbox"]');
+    if (editing || (!focusedWindowId && action !== 'exit') || root.querySelector('dialog[open]')) {
       // Suppress browser commands (including closing the tab) even without an image.
       if (event.ctrlKey) event.preventDefault();
       return;
@@ -56,14 +59,16 @@
 
     event.preventDefault();
     event.stopPropagation();
-    if (action === 'next') setNextCanvas(focusedWindowId);
+    if (action === 'exit') handle.exit();
+    else if (action === 'next') setNextCanvas(focusedWindowId);
     else if (action === 'previous') setPreviousCanvas(focusedWindowId);
     else zoomImage(action);
   }
   const palette = $derived(theme?.palette ?? {});
 </script>
 
-<svelte:document onfullscreenchange={fullscreenChanged} onkeydowncapture={handleShortcut} />
+<svelte:document onfullscreenchange={fullscreenChanged} />
+<svelte:window onkeydowncapture={handleShortcut} />
 <div
   bind:this={root}
   class="mirador-viewer-root fullscreen {className}"

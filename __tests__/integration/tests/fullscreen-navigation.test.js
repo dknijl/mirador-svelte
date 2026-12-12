@@ -13,7 +13,40 @@ describe('fullscreen canvas shortcuts', () => {
 
   afterEach(() => {
     Reflect.deleteProperty(document, 'fullscreenElement');
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('requests keyboard control on Windows from the fullscreen button and handles Ctrl+N/P before document listeners', async ({
+    miradorInstance,
+    onTestFinished,
+  }) => {
+    const [viewer] = await screen.findAllByRole('region', { name: /Window: Cambridge/ });
+    const [first, last] = manifest.sequences[0].canvases.map((canvas) => canvas['@id']);
+    const current = () => miradorInstance.store.getState().windows[viewer.id].canvasId;
+    // eslint-disable-next-line testing-library/no-node-access -- Mock the browser API on the element that enters fullscreen.
+    const root = viewer.closest('.mirador-viewer-root');
+    root.requestFullscreen = vi.fn(() => setFullscreen(root));
+    vi.stubGlobal('navigator', { platform: 'Win32' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Full screen' })[0]);
+    expect(root.requestFullscreen).toHaveBeenCalledExactlyOnceWith({ keyboardLock: 'browser' });
+    fireEvent.focusIn(viewer);
+
+    const hostShortcut = vi.fn();
+    document.addEventListener('keydown', hostShortcut, true);
+    onTestFinished(() => document.removeEventListener('keydown', hostShortcut, true));
+    const press = (key, code) => fireEvent.keyDown(viewer, { key, code, ctrlKey: true });
+    expect(press('n', 'KeyN')).toBe(false);
+    expect(current()).toBe(last);
+    expect(press('p', 'KeyP')).toBe(false);
+    expect(current()).toBe(first);
+    expect(hostShortcut).not.toHaveBeenCalled();
+
+    setFullscreen(null);
+    expect(press('n', 'KeyN')).toBe(true);
+    expect(press('p', 'KeyP')).toBe(true);
+    expect(hostShortcut).toHaveBeenCalledTimes(2);
+    expect(current()).toBe(first);
   });
 
   it('zooms and fits the focused image while leaving Command and normal mode alone', async () => {

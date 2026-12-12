@@ -93,6 +93,54 @@ describe('viewer fullscreen', () => {
     expect(element.requestFullscreen).toHaveBeenCalledOnce();
     expect(document.exitFullscreen).not.toHaveBeenCalled();
   });
+  it('falls back to ordinary fullscreen only when the keyboard lock option is unsupported', async () => {
+    vi.stubGlobal('navigator', { userAgentData: { platform: 'Windows' } });
+    element.requestFullscreen.mockRejectedValueOnce(new DOMException('Unsupported mode', 'NotSupportedError'));
+    await handle.enter();
+    expect(element.requestFullscreen.mock.calls).toEqual([[{ keyboardLock: 'browser' }], []]);
+
+    const denied = new DOMException('Denied', 'NotAllowedError');
+    element.requestFullscreen.mockClear().mockRejectedValueOnce(denied);
+    await expect(handle.enter()).rejects.toBe(denied);
+    expect(element.requestFullscreen).toHaveBeenCalledOnce();
+  });
+
+  it('prefers locking just the conflicting keys when the browser supports it', async () => {
+    vi.stubGlobal('navigator', { platform: 'Win32', keyboard: { lock: vi.fn() } });
+    await handle.enter();
+    expect(element.requestFullscreen).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('keeps single Escape available to exit fullscreen when Windows uses browser keyboard lock', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' });
+    const view = render(AppProviders, {
+      children: markup('<div role="menu"><button role="menuitem">Item</button></div>'),
+    });
+    const root = view.container.querySelector('.mirador-viewer-root');
+    document.fullscreenElement = root;
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(fireEvent.keyDown(screen.getByRole('menuitem'), { key: 'Escape' })).toBe(true);
+    expect(fireEvent.keyDown(root, { key: 'Escape', isComposing: true })).toBe(true);
+    expect(document.exitFullscreen).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(root, { key: 'Escape' })).toBe(false);
+    expect(document.exitFullscreen).toHaveBeenCalledOnce();
+  });
+
+  it('uses the physical key when Windows does not report a letter, without navigating during composition', () => {
+    const setNextCanvas = vi.fn();
+    const setPreviousCanvas = vi.fn();
+    const view = render(AppProviders, { focusedWindowId: 'one', setNextCanvas, setPreviousCanvas });
+    document.fullscreenElement = view.container.querySelector('.mirador-viewer-root');
+    fireEvent(document, new Event('fullscreenchange'));
+    const ctrl = (key, code, extra = {}) => fireEvent.keyDown(window, { key, code, ctrlKey: true, ...extra });
+    expect(ctrl('Unidentified', 'KeyN')).toBe(false);
+    expect(ctrl('Unidentified', 'KeyP')).toBe(false);
+    expect(ctrl('Process', 'KeyP', { isComposing: true })).toBe(false);
+    expect(ctrl('Unidentified', 'KeyN', { shiftKey: true })).toBe(true);
+    expect(ctrl('c', 'KeyP')).toBe(true);
+    expect(setNextCanvas).toHaveBeenCalledExactlyOnceWith('one');
+    expect(setPreviousCanvas).toHaveBeenCalledExactlyOnceWith('one');
+  });
   it('exits an existing fullscreen element before entering', async () => {
     document.fullscreenElement = document.body;
     await handle.enter();
