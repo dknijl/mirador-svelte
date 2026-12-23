@@ -19,6 +19,26 @@ Windows ではビューアの「全画面」ボタンを押すと、ブラウザ
 
 見開き表示では見開き単位で移動します。文字入力中や日本語の変換中はコマが移動しません。
 
+## 翻刻オーバーレイと行のハイライト
+
+ウィンドウに座標付きの翻刻を登録すると、該当するコマで画像右上の「翻刻」ボタンから縦書きの翻刻を重ねられます。座標と幅・高さの単位は IIIF Canvas の原寸ピクセルです。コマ番号は1始まり、行番号は0始まりです。同じ行の見出しと本文には同じ行番号を指定します。
+
+```js
+const manifestId = 'https://example.org/book/manifest';
+const reader = Kokudor.viewer({ id: 'kokudor', windows: [{ id: 'book', manifestId }] });
+reader.setTranscriptionRegions('book', manifestId, {
+  1: [
+    { line: 0, x: 320, y: 50, width: 40, height: 80, text: '京都' },
+    { line: 0, x: 320, y: 140, width: 40, height: 80, text: 'の町' },
+  ],
+});
+reader.highlightTranscriptionLine('book', 1, 0);
+```
+
+オーバーレイがオフでも行を強調できます。マウスが行を離れたら `highlightTranscriptionLine('book', 1, null)` で解除します。表示中のコマ以外への指定は無視されます。`setTranscriptionRegions('book', manifestId, null)` で登録を解除できます。座標と翻刻はビューアごとに保持し、ワークスペースのエクスポートには含めません。
+
+ボタンの上端は CSS 変数 `--kokudor-transcription-top` で調整できます。選択中の背景と文字には `--kokudor-transcription-bg` と `--kokudor-transcription-fg` をセットで指定します。
+
 ## 書誌内の翻刻検索
 
 `TranscriptionPanel` を `CompanionArea` に追加すると、ビューアの右側に目次と検索欄を表示できます。アプリ側で書誌ごとに公開対象の翻刻全文を用意し、1始まりのコマ番号をキーとする `pages` と、コマ順の見出し `headings` を渡します。空の `pages` ではパネルを表示しません。目次がない場合は検索欄が直接開きます。

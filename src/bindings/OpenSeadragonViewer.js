@@ -2,6 +2,8 @@ import * as actions from '../state/actions';
 import {
   getVisibleCanvasNonTiledResources,
   getCurrentCanvas,
+  getCanvasIndex,
+  getWindow,
   getCanvasLabel,
   getViewer,
   getConfig,
@@ -12,11 +14,16 @@ import {
 
 export const mapStateToProps = (state, { windowId }) => {
   const canvasWorld = getCurrentCanvasWorld(state, { windowId });
+  const canvasId = getCurrentCanvas(state, { windowId })?.id;
   const infoResponses = selectInfoResponses(state);
   const imageServiceIds = canvasWorld.canvases.flatMap((c) => c.imageServiceIds);
 
   return {
     canvasWorld,
+    canvasId,
+    manifestId: getWindow(state, { windowId })?.manifestId,
+    page: getCanvasIndex(state, { windowId }) + 1,
+    language: getConfig(state).language,
     drawAnnotations:
       getConfig(state).window.forceDrawAnnotations ||
       getCompanionWindowsForContent(state, { content: 'annotations', windowId }).length > 0 ||
@@ -27,7 +34,7 @@ export const mapStateToProps = (state, { windowId }) => {
         (infoResponse) => infoResponse !== undefined && infoResponse.isFetching === false && infoResponse.error === undefined,
       ),
     label: getCanvasLabel(state, {
-      canvasId: (getCurrentCanvas(state, { windowId }) || {}).id,
+      canvasId,
       windowId,
     }),
     nonTiledImages: getVisibleCanvasNonTiledResources(state, { windowId }),

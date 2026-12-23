@@ -19,6 +19,24 @@ On Windows, the viewer's **Full screen** button requests keyboard control from t
 
 Book view moves one spread at a time. Navigation pauses while you type in a field or compose text with an IME.
 
+## Transcription overlay and line highlighting
+
+Register regions on a viewer instance after creating a window. The built-in **Overlay** button appears on pages with valid regions. The image stays draggable while text is shown. The coordinates are native IIIF canvas pixels. Pages start at 1 and lines start at 0. Give all fragments of one line the same line number.
+
+```js
+const manifestId = 'https://example.org/book/manifest';
+const reader = Kokudor.viewer({ id: 'kokudor', windows: [{ id: 'book', manifestId }] });
+reader.setTranscriptionRegions('book', manifestId, {
+  1: [
+    { line: 0, x: 320, y: 50, width: 40, height: 80, text: '京都' },
+    { line: 0, x: 320, y: 140, width: 40, height: 80, text: 'の町' },
+  ],
+});
+reader.highlightTranscriptionLine('book', 1, 0);
+```
+
+Pass `null` as the last argument to clear the highlight or remove the registered regions, respectively. Highlights also work with the overlay off. The viewer ignores highlights for inactive pages. Regions stay local to the viewer and are excluded from workspace exports. Use the CSS custom property `--kokudor-transcription-top` to position the button below other controls. Set `--kokudor-transcription-bg` and `--kokudor-transcription-fg` together to style its pressed state.
+
 ## Embed in Svelte, Vue or React
 
 1. Build Kokudor from the root of this repository.

@@ -3,6 +3,8 @@
   import OpenSeadragon from 'openseadragon';
   import Connected from '../svelte/Connected.svelte';
   import Overlay from './AnnotationsOverlay.svelte';
+  import TranscriptionOverlay from './TranscriptionOverlay.svelte';
+  import { transcriptionContext } from '../svelte/transcriptionContext';
   import ImageFailureMessage from './ImageFailureMessage.svelte';
   import Viewport from './OpenSeadragonView.svelte';
   import TileSource from './TileSource.svelte';
@@ -13,6 +15,10 @@
   let {
     windowId,
     canvasWorld,
+    canvasId,
+    manifestId,
+    page,
+    language,
     infoResponses = [],
     nonTiledImages = [],
     osdConfig = {},
@@ -30,7 +36,14 @@
     plugins,
   } = $props();
 
+  const transcriptions = getContext(transcriptionContext);
+  const book = $derived(transcriptions?.get(windowId));
   const description = $props.id();
+  $effect(() => {
+    if (book?.selection && (book.manifestId !== manifestId || book.selection.page !== page)) {
+      transcriptions.set(windowId, { ...book, selection: null });
+    }
+  });
   const windowViewer = getContext(windowViewerContext);
   let viewer = $state.raw(null);
   const reference = {
@@ -110,6 +123,16 @@
   {@render children?.(viewer, zoomToWorld)}
   {#if viewer && drawAnnotations}
     <Connected name="AnnotationsOverlay" component={Overlay} {store} {plugins} {t} targetProps={{ windowId, viewer }} />
+  {/if}
+  {#if viewer && book && book.manifestId === manifestId}
+    <TranscriptionOverlay
+      {viewer}
+      {canvasWorld}
+      {canvasId}
+      {language}
+      regions={book.regions[page]}
+      highlightedLine={book.selection?.page === page ? book.selection.line : null}
+    />
   {/if}
   <ImageFailureMessage {t} {failedImages} imageUrls={[...infoResponses, ...nonTiledImages].map((resource) => resource.id)} />
 </section>
