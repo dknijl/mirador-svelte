@@ -69,6 +69,7 @@ export { default as ThumbnailCanvasGrouping } from './ThumbnailCanvasGrouping.sv
 export { default as ThumbnailNavigation } from './ThumbnailNavigation.svelte';
 export { default as TileSource } from './TileSource.svelte';
 export { default as VideoViewer } from './VideoViewer.svelte';
+export { default as TranscriptionPanel } from './TranscriptionPanel.svelte';
 export { default as Viewer } from './Viewer.svelte';
 export { default as ViewerInfo } from './ViewerInfo.svelte';
 export { default as ViewerNavigation } from './ViewerNavigation.svelte';

@@ -19,6 +19,40 @@ Windows ではビューアの「全画面」ボタンを押すと、ブラウザ
 
 見開き表示では見開き単位で移動します。文字入力中や日本語の変換中はコマが移動しません。
 
+## 書誌内の翻刻検索
+
+`TranscriptionPanel` を `CompanionArea` に追加すると、ビューアの右側に目次と検索欄を表示できます。アプリ側で書誌ごとに公開対象の翻刻全文を用意し、1始まりのコマ番号をキーとする `pages` と、コマ順の見出し `headings` を渡します。空の `pages` ではパネルを表示しません。目次がない場合は検索欄が直接開きます。
+
+`京都|江戸` と入力すると、どちらかの語を含むコマを先頭から順に表示します。1コマにつき最初の一致箇所を抜粋し、選択したコマに移動します。検索語はブラウザ内で照合し、サーバーには送信しません。
+
+```js
+import { TranscriptionPanel, getCanvasIndex, getCanvases, setCanvas, viewer } from 'kokudor';
+
+const manifestId = 'https://example.org/book/manifest';
+const pages = { 1: '京都の町', 3: '江戸の町' };
+const headings = [{ page: 1, title: '巻一' }, { page: 3, title: '巻二' }];
+const panel = {
+  target: 'CompanionArea',
+  mode: 'add',
+  component: TranscriptionPanel,
+  mapStateToProps(state, props) {
+    const { position, windowId, store } = props;
+    if (position !== 'right' || windowId !== 'book' || state.windows[windowId]?.manifestId !== manifestId) return {};
+    return {
+      pages,
+      headings,
+      currentPage: getCanvasIndex(state, props) + 1,
+      language: state.config.language,
+      onSelect(page) {
+        const canvas = getCanvases(store.getState(), props)[page - 1];
+        if (canvas) store.dispatch(setCanvas(windowId, canvas.id));
+      },
+    };
+  },
+};
+viewer({ id: 'kokudor', language: 'ja', windows: [{ id: 'book', manifestId }] }, [panel]);
+```
+
 ## Svelte・Vue・React に埋め込む
 
 1. このリポジトリのルートで Kokudor をビルドします。
